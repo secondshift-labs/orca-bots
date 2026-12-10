@@ -455,6 +455,22 @@ func TestGadflySettingsThatCannotBeReadNameTheRealFailure(t *testing.T) {
 	}
 }
 
+// orca-bots' own setting of a precheck's folders is in its settings file, which no flavor is above, so it holds
+// when gadfly's settings cannot be read: the precheck still finds its programs, and runs gadfly's check.
+func TestThePrecheckPathOfTheFileHoldsWhenGadflysSettingsCannotBeRead(t *testing.T) {
+	m := newMachine(t)
+	own := t.TempDir()
+	m.settings(`{"gadfly-review": {"precheckPath": ["` + own + `"]}}`)
+	m.d = standin.New(t)
+	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stderr: "error: the flavor acme is not there\n", Status: 3})
+	if err := WriteState(m.env.Settings, State{Tools: map[string]string{"gadfly": "/recorded/bin"}}); err != nil {
+		t.Fatal(err)
+	}
+	if folders := PrecheckPath(m.env); !reflect.DeepEqual(folders, []string{own}) {
+		t.Errorf("the folders = %q, want the setting's %q", folders, own)
+	}
+}
+
 func TestDoctorAsksGadflyWhatTheSweepNeeds(t *testing.T) {
 	m := newMachine(t)
 	m.d.Add("gadfly",

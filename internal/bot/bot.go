@@ -828,16 +828,29 @@ func Status(ctx context.Context, s *Spec, env Env) error {
 // PrecheckPath returns the folders that a precheck adds after the folders of its own PATH. Orca gives a
 // precheck a short PATH, which a trial showed to hold gh and git and not orca. The folders are those of the
 // setting <bot>.precheckPath, with a leading ~ as the home folder, or else the ones that the state records. A
-// missing state gives none.
+// missing state gives none. The settings file's value is read first, and holds when the bot's defaults cannot be
+// read: no default is above the file.
 func PrecheckPath(ctx context.Context, s *Spec, env Env) []string {
+	from := func(set *settings.Settings) []string {
+		folders, has, err := set.List(s.key("precheckPath"))
+		if err != nil || !has || len(folders) == 0 {
+			return nil
+		}
+		// PATH takes no ~: a program is looked for in the folder as it is written.
+		expanded := make([]string, len(folders))
+		for i, folder := range folders {
+			expanded[i] = settings.ExpandHome(folder, env.Settings.Home)
+		}
+		return expanded
+	}
+	if set, err := settings.Load(env.Settings, s.Keys()); err == nil {
+		if folders := from(set); folders != nil {
+			return folders
+		}
+	}
 	if set, err := Settings(ctx, s, env); err == nil {
-		if folders, has, err := set.List(s.key("precheckPath")); err == nil && has && len(folders) > 0 {
-			// PATH takes no ~: a program is looked for in the folder as it is written.
-			expanded := make([]string, len(folders))
-			for i, folder := range folders {
-				expanded[i] = settings.ExpandHome(folder, env.Settings.Home)
-			}
-			return expanded
+		if folders := from(set); folders != nil {
+			return folders
 		}
 	}
 	st, found, err := ReadState(s, env.Settings)
