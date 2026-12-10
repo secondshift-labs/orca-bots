@@ -2,7 +2,7 @@
 
 The Orca bot that runs gadfly's review sweep moves out of gadfly in two phases.
 
-- **Phase 1**, this repository: orca-bots does everything that `gadfly bot` did, as `orca-bots gadfly-review`. gadfly is not changed. While the installed gadfly still has `gadfly bot`, `orca-bots gadfly-review setup` and `update` refuse, and say to update gadfly first. Once it has not, on a machine that set the bot up with `gadfly bot`, the first `orca-bots gadfly-review setup` or `update` takes it over.
+- **Phase 1**, this repository: orca-bots does everything that `gadfly bot` did, as `orca-bots gadfly-review`. gadfly is not changed. While the installed gadfly still has `gadfly bot`, `orca-bots gadfly-review setup` and `update` refuse, and say to update gadfly first. Phase 2 removes `gadfly bot` with no stub. Once it has not, on a machine that set the bot up with `gadfly bot`, the first `orca-bots gadfly-review setup` or `update` takes it over.
 - **Phase 2**, in gadfly: gadfly drops the bot. This document says what phase 2 removes or changes, and what gadfly has to keep, because orca-bots calls it.
 
 The paths and line numbers below are gadfly's at release 4.0.3, commit `50bae9e`. They move as gadfly changes, so phase 2 starts from a search for the words that each line names.
@@ -47,7 +47,7 @@ orca-bots calls these. Phase 2 MUST keep each one, with the same arguments, outp
 | `gadfly update` | the daily steps | it runs from an agent's shell, and its last line and its `error:` and `fix:` lines are what the bot reports. |
 | `gadfly --version` | `orca-bots doctor`, row `gadfly-review/gadfly` | it exits `0`. |
 | `gadfly doctor --for gadfly-review-batch` | `orca-bots doctor`, row `gadfly-review/gadfly-doctor` | exit `0` with no gap, `1` with a gap, and its `error:` lines. |
-| `gadfly bot print sweep` | the first `orca-bots gadfly-review setup` or `update`, which asks it whether gadfly still manages the bot | a gadfly that has handed the bot over answers with words that hold `moved to orca-bots`, on stdout or stderr, with any status, or exits `2` because it has no `bot` command. Any other answer refuses the first setup or update. It reads and writes nothing else, and starts no update in the background. |
+| `gadfly bot print sweep` | the first `orca-bots gadfly-review setup` or `update`, which asks it whether gadfly still manages the bot | a gadfly without `gadfly bot` exits `2`, and its stderr holds the line `error: unknown command "bot" for "gadfly"`, exactly: gadfly's own words for a command that it does not have. That answer alone lets orca-bots go on. Any other answer refuses the first setup or update, a gadfly 4's sweep steps with status `0` among them. |
 | `gadfly settings --format json` | the flavor's defaults, and the first takeover | one JSON object that maps each `bot.<name>` to its `value` and its `source`: `built-in`, `flavor <name>`, or the file or a variable. A status other than `0`, or no JSON, stops the bot's commands. gadfly 4 prints nothing when any one of its keys is invalid, the bot's or another, so an invalid `batch.*` value stops them too; `gadfly bot` read the `bot.*` keys alone. |
 | `gadfly settings` | the `fix:` line when `gadfly settings --format json` fails | it says which setting or flavor is wrong. |
 | the skill `gadfly-review-batch`, with `sweep --quiet-repeats` | the sweep's steps | the worker that the sweep starts runs that skill's sweep, with those arguments. |
@@ -78,7 +78,7 @@ Change:
 
 - `internal/settings/keys.go` lines 149 to 159: the 10 `bot.*` keys, their help at lines 204 to 213, and the two pairs of `below` at lines 241 and 242, which hold `sweep.checkSeconds` and `update.checkSeconds` below `bot.precheckSeconds`.
 
-  These keys are also the contract of `gadfly settings --format json` above. Phase 2 MUST choose one of these, and the recommendation is the first:
+  These keys are also the contract of `gadfly settings --format json` above. Phase 2 MUST choose one of these. **The owner chose the first:** the `bot.*` keys stay in `gadfly settings`.
 
   1. **Keep the 10 keys in the table, and stop reading them.** No gadfly command reads them. `gadfly settings --format json` still reports each with its source, so a flavor's defaults keep reaching orca-bots, and the takeover keeps copying the owner's values. `gadfly settings set bot.<name>` refuses, with the fix `orca-bots settings set gadfly-review.<name>`, so that a new value goes where it takes effect. The help of each key says that orca-bots' gadfly review bot reads it from a flavor. The two `below` pairs go: gadfly no longer sees the limit that orca-bots gives a precheck.
   2. **Remove the keys, and give a flavor's raw defaults another command,** such as `gadfly flavor defaults --format json`. orca-bots then changes in the same release to ask that command. This is cleaner, and needs both programs to ship together.
@@ -95,7 +95,7 @@ Change:
 - `internal/doctor/doctor.go` line 34: a check for the bot target also runs each check that `gadfly-review-batch` needs.
 - `internal/doctor/doctor_test.go` lines 178 and 220 to 221, and the comment at line 326.
 
-`gadfly doctor --for bot` then becomes a usage error. Under the stub below it MAY say `orca-bots doctor --for gadfly-review` in its `fix:` line.
+`gadfly doctor --for bot` then becomes a usage error.
 
 ### Tests
 
@@ -112,7 +112,7 @@ Beyond the ones named above, the tests that name the bot:
 
 ### Commands
 
-- `gadfly bot` and its five commands go, or become the stub below.
+- `gadfly bot` and its five commands go, with no stub: see below.
 - `gadfly update` no longer touches Orca. `gadfly update --check` answers for gadfly alone.
 - `gadfly doctor --for bot` goes.
 
@@ -147,32 +147,28 @@ No other skill, agent, harness or slot of gadfly names `gadfly bot`. The skill `
 
 Nothing. `.goreleaser.yaml`, `release-please-config.json`, `package.json`, both plugin manifests, the release workflow and `scripts/release_gate.py` name nothing of the bot. The bot's files are not part of the method, so the release gate is not touched. A phase-2 release that removes a command is a breaking change for anyone who calls `gadfly bot`: its subject is `feat!:` or carries a `BREAKING CHANGE:` footer, which makes it gadfly 5.0.0.
 
-## Does `gadfly bot` keep a stub?
+## No stub for `gadfly bot`
 
-orca-bots asks `gadfly bot print sweep` before its first setup or update on a machine, and goes on only when the answer holds the words `moved to orca-bots`, or when gadfly exits `2` for a command that it does not know. So the stub's text and its error MUST hold those words. Without a stub, `gadfly bot` is unknown, which lets orca-bots go on as well.
+**The owner decided: no stub.** Phase 2 removes `gadfly bot` outright. A gadfly without it answers each `gadfly bot` command with gadfly's own usage error for an unknown command, `error: unknown command "bot" for "gadfly"` on stderr, and exits `2`.
 
-This is for the owner to decide. The recommendation is a stub for one major release, hidden from the help:
+That answer is the one that orca-bots takes as gadfly letting the bot go: it asks `gadfly bot print sweep` before its first setup or update on a machine, and goes on only for that exact line with status `2`. Phase 2 MUST NOT give `bot` another meaning, such as a shortcut of an extension, or a command of its own.
 
-- `gadfly bot print <sweep|daily>` prints a short text for the bot to follow: report one line that the bot moved to orca-bots, with the command `orca-bots gadfly-review update`, and do nothing else. An automation that orca-bots has not taken over yet then tells its owner at its next run, where the owner reads it, and starts no sweep.
-- Each other `gadfly bot` command, and `gadfly doctor --for bot`, prints `error: gadfly bot moved to orca-bots` and a `fix:` line with the same command under `orca-bots gadfly-review`, with the install line when `orca-bots` is not on `PATH`, and exits `1`.
-- The release after it removes the stub.
-
-Without a stub, `gadfly bot print sweep` is an unknown command, and an automation that still has gadfly's prompt reports a usage error at each run, which says nothing of where the bot went. A stub costs one small file and one test, and the prompts that Orca holds are the reason for it: they name `gadfly bot print` until something rewrites them.
+Without a stub, an automation that still holds gadfly's prompt, "Run `<path>/gadfly bot print <kind>` and follow what it prints.", meets that unknown command at each run, and reports a usage error that says nothing of where the bot went. So the owner runs `orca-bots gadfly-review update` right after updating gadfly: see below.
 
 ## The order of the two releases
 
 While gadfly still has `gadfly bot`, `gadfly update` brings the automations to gadfly's wording, and `orca-bots update` brings them to orca-bots'. On a machine with both, they rewrite each other's prompts every day. So:
 
 1. Release orca-bots. Its first `gadfly-review setup` or `update` on a machine refuses while the installed gadfly still has `gadfly bot`, and `orca-bots update` updates only a bot that orca-bots already has a record of, so nothing takes the bot over before step 3.
-2. Release gadfly's phase 2. From then on `gadfly update` leaves the automations alone.
-3. On each machine, install orca-bots and run `orca-bots gadfly-review update` once. It takes over gadfly's record and settings, and rewrites each prompt and precheck to orca-bots'. The daily automation then runs `orca-bots update` too, so the machine keeps itself current from then on.
+2. Release gadfly's phase 2. From then on `gadfly update` leaves the automations alone, and `gadfly bot` is an unknown command.
+3. On each machine, install orca-bots, update gadfly, and run `orca-bots gadfly-review update` **right away**. It takes over gadfly's record and settings, and rewrites each prompt and precheck to orca-bots'. The daily automation then runs `orca-bots update` too, so the machine keeps itself current from then on.
 
-Between steps 2 and 3, a machine's automations still hold gadfly's prompts. Their prechecks, `gadfly sweep --check` and `gadfly update --check`, still work, but they lose the folders that `gadfly bot setup` put on their `PATH` once phase 2 removes `precheckPath()`, so a check that needs `orca` or `loupe` off Orca's short `PATH` fails, and a fault lets the run go ahead. The run then meets the stub, which says what to do. The window is as long as an owner waits for step 3.
+Between the update of gadfly and `orca-bots gadfly-review update`, a machine's automations still hold gadfly's prompts, and **each run fails**: its prompt tells the bot to run `gadfly bot print <kind>`, which is now an unknown command. Their prechecks, `gadfly sweep --check` and `gadfly update --check`, still work, but they lose the folders that `gadfly bot setup` put on their `PATH` once phase 2 removes `precheckPath()`, so a check that needs `orca` or `loupe` off Orca's short `PATH` fails, and a fault lets the run go ahead into that error. The window is as long as an owner waits to run `orca-bots gadfly-review update`, so phase 2's release notes and gadfly's guide MUST say to run it right after the update.
 
 ## Open items for phase 2
 
-- **The flavor's contract**: keep the `bot.*` keys, or give a flavor's defaults a command of their own. See [Settings](#settings).
+- **The flavor's contract**: decided. The `bot.*` keys stay in `gadfly settings` (choice 1 of [Settings](#settings)).
 - **A setting that is not the bot's.** `gadfly settings --format json` stops at the first key that it cannot resolve, and prints nothing, so an invalid `batch.*` value stops every `orca-bots gadfly-review` command and makes each precheck a fault, which lets every sweep run. `gadfly bot` resolved the `bot.*` keys alone. orca-bots names gadfly's own line and the fix `gadfly settings`, and can do no more without reading gadfly's settings itself. Phase 2 restores the old reach if `--format json` prints every key that it can resolve, with a status other than `0` and an `error:` line for the rest, so that orca-bots can read the `bot.*` rows; or with choice 2 of [Settings](#settings), a command for the bot's defaults alone.
-- **The stub**: see above.
+- **The stub**: decided. There is none; see [No stub for `gadfly bot`](#no-stub-for-gadfly-bot).
 - **The order across programs.** gadfly held `sweep.checkSeconds` and `update.checkSeconds` below `bot.precheckSeconds`. After phase 2 nothing holds them below `gadfly-review.precheckSeconds`, which is orca-bots'. orca-bots' precheck gives gadfly's check its own time limit and stops it there, which ends as a fault that lets the run go ahead, so a check that is too slow costs a run and never skips one. `orca-bots doctor` can compare the two, through `gadfly settings --format json`, in a later release of orca-bots.
 - **gadfly's record.** `bot.json` stays in gadfly's state folder after the takeover, and nothing deletes it. A later gadfly MAY delete it once orca-bots' record of the bot exists, or leave it.

@@ -40,7 +40,7 @@ func gadflySettings(t *testing.T, values map[string][2]any) string {
 func (m *machine) gadflyAnswers(t *testing.T, values map[string][2]any, more ...standin.Answer) {
 	t.Helper()
 	m.d = standin.New(t)
-	m.d.Add("gadfly", append(more, standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: gadflySettings(t, values)}, movedStub)...)
+	m.d.Add("gadfly", append(more, standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: gadflySettings(t, values)}, noBotCommand)...)
 }
 
 // precheck runs the bot's precheck of a kind, with what it says on stderr.
@@ -259,9 +259,15 @@ func TestTheFirstSetupOrUpdateWaitsUntilGadflyLetsTheBotGo(t *testing.T) {
 			"gadfly still manages this bot with `gadfly bot`, and its update would rewrite what orca-bots writes; update gadfly first"},
 		"a gadfly that cannot say": {standin.Answer{Stderr: "error: the flavor acme is not there\n", Status: 3},
 			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 3: error: the flavor acme is not there; update gadfly first"},
-		"the stub's error":             {standin.Answer{Stderr: "error: gadfly bot moved to orca-bots\nfix: orca-bots gadfly-review status\n", Status: 1}, ""},
-		"the stub's notice":            {standin.Answer{Stdout: "Report that the gadfly review bot moved to orca-bots, and do nothing else.\n"}, ""},
+		// gadfly's own words for a command that it does not have, with its usage status: gadfly let the bot go.
 		"a gadfly with no bot command": {standin.Answer{Stderr: "error: unknown command \"bot\" for \"gadfly\"\n", Status: 2}, ""},
+		// Each answer below is no such sign, and refuses.
+		"a gadfly 4 that names orca-bots": {standin.Answer{Stdout: "Start one Orca worker in the project code-reviews.\n", Stderr: "warning: gadfly bot is deprecated, and will be moved to orca-bots in gadfly 5\n"},
+			"gadfly still manages this bot with `gadfly bot`, and its update would rewrite what orca-bots writes; update gadfly first"},
+		"another usage error": {standin.Answer{Stderr: "error: the settings file /home/octo/.config/gadfly/settings.json is not one JSON object\n", Status: 2},
+			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 2: error: the settings file /home/octo/.config/gadfly/settings.json is not one JSON object; update gadfly first"},
+		"a stub's error": {standin.Answer{Stderr: "error: gadfly bot moved to orca-bots\n", Status: 1},
+			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 1: error: gadfly bot moved to orca-bots; update gadfly first"},
 	} {
 		for _, command := range []string{"setup", "update"} {
 			m := newMachine(t)
@@ -435,7 +441,7 @@ func TestATakeoverThatCannotCopyTheSettingsIsTriedAgain(t *testing.T) {
 	m := newMachine(t)
 	m.gadflyBotJSON(`{"version":1,"bot":"Review Bot","automations":{"sweep":"auto-1"},"tools":{}}`)
 	m.d = standin.New(t)
-	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stderr: "error: the flavor acme is not there\n", Status: 3}, movedStub)
+	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stderr: "error: the flavor acme is not there\n", Status: 3}, noBotCommand)
 	m.orca(`{"id":"bot-1","name":"Review Bot","paused":false}`, "", "")
 	if _, err := Update(context.Background(), m.env); err == nil || strings.Contains(m.out.String(), "took over") {
 		t.Errorf("the first update: err %v, stdout %q", err, m.out)
