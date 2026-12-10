@@ -1,0 +1,42 @@
+name: Bug report
+description: orca-bots or one of its bots did something it should not have, or refused something it should have allowed
+labels: [bug]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: orca-bots version
+      description: The output of `orca-bots --version`.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, the version of Orca, and for the gadfly review bot the output of `gadfly --version`.
+      placeholder: macOS 26, Orca 1.4.0, gadfly 4.2.0
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The command you ran, with its arguments, or the automation whose run went wrong.
+      render: sh
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The output, or the `error:` and `fix:` lines from stderr, and `orca-bots doctor`. Remove tokens and private repository content.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual
+      description: What you expected to happen, and what happened instead.
+    validations:
+      required: true
