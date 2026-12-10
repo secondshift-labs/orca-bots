@@ -37,6 +37,13 @@ func TestCheckRefusesASpecThatLacksAPart(t *testing.T) {
 		"or is setup":                     func(s *Spec) { s.Automations[0].Kind = SetupText },
 		"lacks a name, steps or an about": func(s *Spec) { s.Automations[0].Steps = "" },
 		"is not five cron fields":         func(s *Spec) { s.Automations[0].Schedule = "daily" },
+		// A bot's command sits beside orca-bots' own, and one of the same name would hide it.
+		`the id "update" names a command of orca-bots`:   func(s *Spec) { s.ID = "update" },
+		`the id "settings" names a command of orca-bots`: func(s *Spec) { s.ID = "settings" },
+		`the id "help" names a command of orca-bots`:     func(s *Spec) { s.ID = "help" },
+		// {{botName}} is the engine's word for the bot's name, and the kind bot would give its automation the
+		// same word.
+		"or is bot": func(s *Spec) { s.Automations[0].Kind = "bot" },
 	} {
 		s := echo()
 		change(s)

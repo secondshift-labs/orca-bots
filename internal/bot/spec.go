@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/secondshift-labs/orca-bots/internal/orca"
@@ -119,11 +120,21 @@ const SetupText = "setup"
 
 var idForm = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
+// Commands are the names of orca-bots' own commands, beside which each bot's command sits: a bot's id is none of
+// them. The test of the commands checks that the list holds each one.
+var Commands = []string{"bots", "completion", "doctor", "help", "settings", "skills", "update"}
+
+// noKind are the words that no automation's kind may be: setup is the text that says how to make the bot, and
+// the kind bot would give its automation the word {{botName}}, which is the engine's word for the bot's name.
+var noKind = []string{SetupText, "bot"}
+
 // Check reports what is wrong with a spec, or nil. The registry's test runs it for every bot.
 func (s *Spec) Check() error {
 	switch {
 	case !idForm.MatchString(s.ID):
 		return fmt.Errorf("the id %q is not lower-case letters, digits and dashes", s.ID)
+	case slices.Contains(Commands, s.ID):
+		return fmt.Errorf("the id %q names a command of orca-bots", s.ID)
 	case s.Summary == "" || s.Name == "" || s.Describe == "" || s.SetupSteps == "":
 		return fmt.Errorf("%s lacks a summary, a name, a description or its setup steps", s.ID)
 	case len(s.Automations) == 0:
@@ -135,10 +146,13 @@ func (s *Spec) Check() error {
 	case (len(s.Image) == 0) != (s.ImageName == ""):
 		return fmt.Errorf("%s has an image with no name, or a name with no image", s.ID)
 	}
-	seen := map[string]bool{SetupText: true}
+	seen := map[string]bool{}
+	for _, word := range noKind {
+		seen[word] = true
+	}
 	for _, a := range s.Automations {
 		if !idForm.MatchString(a.Kind) || seen[a.Kind] {
-			return fmt.Errorf("%s: the kind %q is not lower-case letters, digits and dashes, or is there twice, or is %s", s.ID, a.Kind, SetupText)
+			return fmt.Errorf("%s: the kind %q is not lower-case letters, digits and dashes, or is there twice, or is %s", s.ID, a.Kind, strings.Join(noKind, " or is "))
 		}
 		seen[a.Kind] = true
 		if a.Name == "" || a.Steps == "" || a.About == "" {
