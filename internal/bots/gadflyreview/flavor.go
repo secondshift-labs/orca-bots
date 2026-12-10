@@ -48,18 +48,30 @@ type gadflyAnswer struct {
 // none: the built-in values hold then. A gadfly that cannot read its flavor is an error, as it was for `gadfly
 // bot`: the bot's commands would otherwise compare the automations with the built-in values, and an update would
 // write those over the ones that the flavor sets.
+//
+// Before the takeover, while gadfly's record of the bot is there and orca-bots has none, the values that the
+// owner set in gadfly's file or a variable count too, above the flavor's, with the source "gadfly file" or
+// "gadfly variable": the takeover copies them into orca-bots' file, where they count so. A command that only
+// reads then finds the bot by the name that the takeover will, and writes nothing.
 func flavorDefaults(ctx context.Context, env bot.Env) (settings.Defaults, error) {
 	answer := askGadfly(ctx, env)
 	if answer.err != nil {
 		return nil, answer.err
 	}
+	_, owners := recorded(env)
+	owners = owners && !takenOver(env)
 	return func(path string) (any, string, bool) {
 		name, ours := strings.CutPrefix(path, ID+".")
 		v, there := answer.rows["bot."+name]
-		if !ours || !there || v.Value == nil || !strings.HasPrefix(v.Source, "flavor ") {
+		switch {
+		case !ours || !there || v.Value == nil || v.Source == "built-in":
 			return nil, "", false
+		case strings.HasPrefix(v.Source, "flavor "):
+			return v.Value, v.Source, true
+		case owners:
+			return v.Value, "gadfly " + v.Source, true
 		}
-		return v.Value, v.Source, true
+		return nil, "", false
 	}, nil
 }
 

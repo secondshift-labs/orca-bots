@@ -64,6 +64,11 @@ type Spec struct {
 	// Adopts reports whether a prompt is one that another program wrote for a kind of this bot's
 	// automations, which this bot takes over. It may be nil.
 	Adopts func(kind, prompt string) bool
+	// Recorded gives what another program recorded for the bot, which Adopt takes over, and reports whether it
+	// is there. While orca-bots has no state for the bot, the commands that only read, status and the precheck
+	// among them, use it as the state, so that they find the automations that the takeover will. It writes
+	// nothing. It may be nil.
+	Recorded func(env Env) (State, bool)
 	// Adopt brings what another program recorded for the bot into orca-bots, once: on the first setup or
 	// update, when orca-bots has no state for the bot. An error stops that setup or update before it asks Orca
 	// anything, and the next one runs Adopt again: a bot that another program still manages is refused so. It

@@ -70,6 +70,7 @@ Its first setup or update takes over what gadfly bot recorded, and gadfly's flav
 		},
 		Defaults: flavorDefaults,
 		Adopts:   func(kind, prompt string) bool { return bot.Sentence(prompt, " bot print "+kind) },
+		Recorded: recorded,
 		Adopt:    adopt,
 		StepUses: []orca.Use{
 			{Command: "repo list", Flags: []string{"json"}},

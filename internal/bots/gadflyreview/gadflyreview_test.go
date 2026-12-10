@@ -303,6 +303,49 @@ func TestTheFirstSetupOrUpdateWaitsUntilGadflyLetsTheBotGo(t *testing.T) {
 	}
 }
 
+// Before the takeover, the commands that only read see the bot as the takeover will: by the name that its owner
+// set in gadfly's file, with an automation that its owner renamed in Orca, found by the id in gadfly's record.
+// They write nothing: the takeover is the first setup's or update's.
+func TestStatusAndThePrecheckSeeGadflysRecordBeforeTheTakeover(t *testing.T) {
+	m := newMachine(t)
+	m.gadflyBotJSON(`{"version":1,"bot":"Review Bot","automations":{"sweep":"auto-1","daily":"auto-2"},"tools":{}}`)
+	m.gadflyAnswers(t, map[string][2]any{"bot.name": {"Review Bot", "file"}}, standin.Answer{When: []string{"update", "--check"}, Status: 1})
+	// The daily automation is current. The sweep's has gadfly's prompt, under a name of its owner's.
+	m.orca(`{"id":"bot-1","name":"Review Bot","paused":false}`, "",
+		automation("auto-1", "Hourly reviews", "bot-1", "Run `/opt/gadfly/bin/gadfly bot print sweep` and follow what it prints.", "/opt/gadfly/bin/gadfly sweep --check", true)+","+
+			automation("auto-2", "gadfly daily update", "bot-1", dailyPrompt, dailyCheck, true))
+	m.d.Add("orca", standin.Answer{When: []string{"automations", "runs"}, Stdout: ok(`{"runs":[]}`)})
+	if err := Status(context.Background(), m.env); err != nil {
+		t.Fatalf("status: %v", err)
+	}
+	for _, want := range []string{
+		"bot: Review Bot\n",
+		"automation: Hourly reviews — on, on the schedule 0 9-17 * * 1-5; its prompt and its precheck differ; `orca-bots gadfly-review update` rewrites them\n  found by its id: the setting gadfly-review.sweepName says \"gadfly review sweep\"\n",
+	} {
+		if !strings.Contains(m.out.String(), want) {
+			t.Errorf("status lacks %q:\n%s", want, m.out)
+		}
+	}
+	// The daily precheck sees the sweep that the takeover's update will rewrite, and lets the run go ahead.
+	m.env.UpdateDue = func(context.Context) (bool, error) { return false, nil }
+	if due, stderr := m.precheck(Daily); !due || stderr != "" {
+		t.Errorf("the daily precheck: due %v, stderr %q", due, stderr)
+	}
+	// Nothing was written.
+	if _, found, _ := ReadState(m.env.Settings); found {
+		t.Error("a command that only reads wrote orca-bots' state")
+	}
+	if _, err := os.Stat(settings.FilePath(m.env.Settings)); err == nil {
+		t.Error("a command that only reads wrote orca-bots' settings file")
+	}
+	// The settings show the owner's name as gadfly's, until the takeover copies it.
+	if s, err := bot.Settings(context.Background(), spec, m.env); err != nil {
+		t.Fatal(err)
+	} else if v, err := s.Resolve("gadfly-review.name"); err != nil || v.V != "Review Bot" || v.Source != "gadfly file" {
+		t.Errorf("gadfly-review.name = %+v, %v", v, err)
+	}
+}
+
 // The state that the takeover writes marks it as done. A takeover whose settings could not be copied is not
 // done: it stops the command, and the next setup or update tries it again, so that a name that the owner gave the
 // bot in gadfly's file is not lost.
