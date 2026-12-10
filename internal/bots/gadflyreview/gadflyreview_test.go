@@ -98,6 +98,29 @@ func TestAPrecheckThatRunsOutOfTimeLetsTheRunGoAhead(t *testing.T) {
 	}
 }
 
+// Orca stops a precheck at the time that the setting gives it, and a stopped precheck skips the run. That time
+// counts from the precheck's start: the question to gadfly for the flavor's defaults spends it too, and a gadfly
+// that answers late, or never, leaves the check less of it.
+func TestAPrecheckKeepsWithinItsTimeWhenGadflysSettingsAreSlow(t *testing.T) {
+	for name, wait := range map[string]string{"settings that answer late": "sleep 3", "settings that never answer": "sleep 30"} {
+		m := newMachine(t)
+		m.settings(`{"gadfly-review": {"precheckSeconds": 6}}`)
+		m.d = standin.New(t)
+		m.d.Add("gadfly",
+			standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: "{}\n", Run: wait},
+			standin.Answer{When: []string{"sweep", "--check"}, Run: "sleep 30"},
+		)
+		start := time.Now()
+		due, stderr := m.precheck(Sweep)
+		if took := time.Since(start); took >= 6*time.Second {
+			t.Errorf("%s: the precheck took %v, past the 6 seconds that Orca gives it", name, took)
+		}
+		if !due || !strings.HasPrefix(stderr, "error: ") {
+			t.Errorf("%s: due %v, stderr %q; want a run that goes ahead, and the error", name, due, stderr)
+		}
+	}
+}
+
 func TestTheDailyPrecheckRunsForAReleaseAnAutomationOrGadfly(t *testing.T) {
 	current := automation("auto-1", "gadfly review sweep", "bot-1", sweepPrompt, sweepCheck, true) + "," +
 		automation("auto-2", "gadfly daily update", "bot-1", dailyPrompt, dailyCheck, true)
@@ -203,7 +226,7 @@ func TestTheFirstUpdateTakesOverWhatGadflyBotRecorded(t *testing.T) {
 	if err := json.Unmarshal(b, &file); err != nil || !reflect.DeepEqual(file["gadfly-review"], map[string]any{"name": "Review Bot", "sweepSchedule": "0 * * * 1-5"}) {
 		t.Errorf("the settings file = %s, %v", b, err)
 	}
-	c, err := bot.Load(spec, m.env)
+	c, err := bot.Load(context.Background(), spec, m.env)
 	if err != nil || c.Name != "Review Bot" || c.Names[Daily] != "the flavor's update" || c.Schedules[Sweep] != "0 * * * 1-5" {
 		t.Errorf("the settings = %+v, %v", c, err)
 	}
@@ -311,7 +334,7 @@ func TestAFlavorsDefaultsAreBelowTheFileAndAboveTheBuiltInValues(t *testing.T) {
 		"bot.sweepName": {"gadfly's file", "file"},
 	})
 	m.settings(`{"gadfly-review": {"statusRuns": 30}}`)
-	s, err := bot.Settings(spec, m.env)
+	s, err := bot.Settings(context.Background(), spec, m.env)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +349,7 @@ func TestAFlavorsDefaultsAreBelowTheFileAndAboveTheBuiltInValues(t *testing.T) {
 	}
 	// Each command reads the settings more than once. gadfly is asked once.
 	for range 3 {
-		if _, err := bot.Load(spec, m.env); err != nil {
+		if _, err := bot.Load(context.Background(), spec, m.env); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -337,14 +360,14 @@ func TestAFlavorsDefaultsAreBelowTheFileAndAboveTheBuiltInValues(t *testing.T) {
 	// A flavor's value that a key does not take is an error that names the flavor.
 	m = newMachine(t)
 	m.gadflyAnswers(t, map[string][2]any{"bot.precheckSeconds": {900, "flavor acme"}})
-	if _, err := bot.Load(spec, m.env); err == nil || err.Error() != "the setting gadfly-review.precheckSeconds in the flavor acme must be from 1 to 600" {
+	if _, err := bot.Load(context.Background(), spec, m.env); err == nil || err.Error() != "the setting gadfly-review.precheckSeconds in the flavor acme must be from 1 to 600" {
 		t.Errorf("a flavor's value out of range: %v", err)
 	}
 
 	// With no gadfly, the built-in values hold.
 	m = newMachine(t)
 	m.d = standin.Only(t)
-	if c, err := bot.Load(spec, m.env); err != nil || c.Name != "Gadfly Reviewer" || c.StatusRuns != 50 {
+	if c, err := bot.Load(context.Background(), spec, m.env); err != nil || c.Name != "Gadfly Reviewer" || c.StatusRuns != 50 {
 		t.Errorf("no gadfly: %+v, %v", c, err)
 	}
 }
@@ -361,7 +384,7 @@ func TestAFlavorThatCannotBeReadStopsTheBotsCommands(t *testing.T) {
 		m.d = standin.Only(t)
 		m.d.Add("gadfly", answer)
 		m.d.Add("orca", standin.Answer{Stdout: ok(`{"bots":[]}`)})
-		_, err := bot.Load(spec, m.env)
+		_, err := bot.Load(context.Background(), spec, m.env)
 		var refusal *bot.DefaultsUnreadable
 		if !errors.As(err, &refusal) {
 			t.Fatalf("%s: err = %v, want defaults that cannot be read", name, err)

@@ -58,8 +58,8 @@ type Spec struct {
 	// source of each: the defaults that a gadfly flavor sets, for the gadfly review bot. An error says that the
 	// source is there and cannot be read, and is a *DefaultsUnreadable, which Settings makes of any other: the
 	// bot's commands then stop, so that none of them writes the built-in values over the ones that the source
-	// sets. It may be nil.
-	Defaults func(env Env) (settings.Defaults, error)
+	// sets. ctx bounds the time that reading them takes: a precheck gives them part of its own. It may be nil.
+	Defaults func(ctx context.Context, env Env) (settings.Defaults, error)
 	// Adopts reports whether a prompt is one that another program wrote for a kind of this bot's
 	// automations, which this bot takes over. It may be nil.
 	Adopts func(kind, prompt string) bool

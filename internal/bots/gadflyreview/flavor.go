@@ -44,8 +44,8 @@ type flavorAnswer struct {
 // none: the built-in values hold then. A gadfly that cannot read its flavor is an error, as it was for `gadfly
 // bot`: the bot's commands would otherwise compare the automations with the built-in values, and an update would
 // write those over the ones that the flavor sets.
-func flavorDefaults(env bot.Env) (settings.Defaults, error) {
-	answer := askFlavor(env)
+func flavorDefaults(ctx context.Context, env bot.Env) (settings.Defaults, error) {
+	answer := askFlavor(ctx, env)
 	if answer.err != nil {
 		return nil, answer.err
 	}
@@ -55,17 +55,18 @@ func flavorDefaults(env bot.Env) (settings.Defaults, error) {
 	}, nil
 }
 
-func askFlavor(env bot.Env) flavorAnswer {
+func askFlavor(ctx context.Context, env bot.Env) flavorAnswer {
 	key := settings.FilePath(env.Settings)
 	if cached, ok := asked.Load(key); ok {
 		return cached.(flavorAnswer)
 	}
-	answer := readFlavor(env)
+	answer := readFlavor(ctx, env)
 	asked.Store(key, answer)
 	return answer
 }
 
-func readFlavor(env bot.Env) flavorAnswer {
+// readFlavor asks gadfly within flavorLimit, and within what is left of ctx: a precheck bounds it by its own time.
+func readFlavor(ctx context.Context, env bot.Env) flavorAnswer {
 	const command = "`gadfly settings --format json`"
 	fail := func(why string) flavorAnswer {
 		return flavorAnswer{err: &bot.DefaultsUnreadable{
@@ -73,7 +74,7 @@ func readFlavor(env bot.Env) flavorAnswer {
 			Fix: "run `gadfly flavor check`, which says what is wrong",
 		}}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), flavorLimit)
+	ctx, cancel := context.WithTimeout(ctx, flavorLimit)
 	defer cancel()
 	res, err := env.Run.Capture(ctx, proc.Cmd{Name: gadflyPath(env), Args: []string{"settings", "--format", "json"}, Limit: flavorLimit})
 	switch {

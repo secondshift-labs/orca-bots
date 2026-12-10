@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -37,7 +38,7 @@ func (d Deps) defaults() settings.Defaults {
 			continue
 		}
 		// The settings are shown all the same, and the line says why the bot's keys show no default of its own.
-		give, err := s.Defaults(d.botEnv())
+		give, err := s.Defaults(context.Background(), d.botEnv())
 		var unreadable *bot.DefaultsUnreadable
 		switch {
 		case errors.As(err, &unreadable) && unreadable.Fix != "":

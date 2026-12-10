@@ -40,13 +40,15 @@ var movedStub = standin.Answer{When: []string{"bot"}, Stderr: "error: gadfly bot
 
 // Each command of the engine, with the bot's spec.
 var (
-	Setup        = func(ctx context.Context, env bot.Env) error { return bot.Setup(ctx, spec, env) }
-	Update       = func(ctx context.Context, env bot.Env) (bot.Outcome, error) { return bot.Update(ctx, spec, env) }
-	Stale        = func(ctx context.Context, env bot.Env) (bool, error) { return bot.Stale(ctx, spec, env) }
-	Status       = func(ctx context.Context, env bot.Env) error { return bot.Status(ctx, spec, env) }
-	Print        = func(env bot.Env, name string) (string, error) { return bot.Print(spec, env, name) }
+	Setup  = func(ctx context.Context, env bot.Env) error { return bot.Setup(ctx, spec, env) }
+	Update = func(ctx context.Context, env bot.Env) (bot.Outcome, error) { return bot.Update(ctx, spec, env) }
+	Stale  = func(ctx context.Context, env bot.Env) (bool, error) { return bot.Stale(ctx, spec, env) }
+	Status = func(ctx context.Context, env bot.Env) error { return bot.Status(ctx, spec, env) }
+	Print  = func(env bot.Env, name string) (string, error) {
+		return bot.Print(context.Background(), spec, env, name)
+	}
 	WriteImage   = func(path string) error { return bot.WriteImage(spec, path) }
-	PrecheckPath = func(env bot.Env) []string { return bot.PrecheckPath(spec, env) }
+	PrecheckPath = func(env bot.Env) []string { return bot.PrecheckPath(context.Background(), spec, env) }
 	ReadState    = func(env settings.Env) (bot.State, bool, error) { return bot.ReadState(spec, env) }
 	WriteState   = func(env settings.Env, st bot.State) error { return bot.WriteState(spec, env, st) }
 	statePath    = func(env settings.Env) string { return bot.StatePath(spec, env) }
