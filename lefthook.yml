@@ -1,0 +1,11 @@
+pre-commit:
+  commands:
+    check:
+      # git exports GIT_DIR and GIT_INDEX_FILE to a hook. The tests run git in throwaway repositories, and with
+      # those set, their commits and branches land in this repository instead.
+      run: env -u GIT_DIR -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_WORK_TREE mise run check
+
+commit-msg:
+  commands:
+    conventional:
+      run: python3 scripts/check_commit_msg.py {1}

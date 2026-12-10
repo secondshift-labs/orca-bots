@@ -1,0 +1,5 @@
+__pycache__/
+node_modules/
+dist/
+# An editor's swap file, which holds its user's name and paths.
+*.swp
