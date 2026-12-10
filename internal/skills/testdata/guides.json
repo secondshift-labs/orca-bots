@@ -1,0 +1,212 @@
+[
+  {
+    "case": "a guide with every key",
+    "ok": true,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"[what to do, or 'all': everything]\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(git log --oneline -5)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "a description on one line, and no other key",
+    "ok": true,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "a description that is a literal block",
+    "ok": true,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: |-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"[what to do, or 'all': everything]\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(git log --oneline -5)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "a heading after a command that holds a comment",
+    "ok": true,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n```sh\n# not the heading\nls\n```\n\n# Alpha\n"
+  },
+  {
+    "case": "a heading of the second level before the first",
+    "ok": true,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n## Before\n\n# Alpha\n"
+  },
+  {
+    "case": "an argument hint with an escaped quote",
+    "ok": true,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"say \\\"go\\\"\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(git log --oneline -5)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "Windows line ends",
+    "ok": false,
+    "text": "---\r\nname: orca-bots-alpha\r\nsummary: Do a thing\r\ndescription: Do a thing when asked\r\n---\r\n# Alpha\r\n"
+  },
+  {
+    "case": "no frontmatter",
+    "ok": false,
+    "text": "# Alpha\n"
+  },
+  {
+    "case": "a frontmatter that is never shut",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: x\n# Alpha\n"
+  },
+  {
+    "case": "a key that is not known",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nversion: 1.0.0\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "a key twice",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "a line under no key",
+    "ok": false,
+    "text": "---\n  - Bash(ls)\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "a line that is no key",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nSummary line\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "an empty line in the frontmatter",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\n\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "another file's name",
+    "ok": false,
+    "text": "---\nname: orca-bots-beta\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "no name",
+    "ok": false,
+    "text": "---\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "a name on two lines",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\n  and more\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "no summary",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "a summary of spaces",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary:   \ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "a summary on two lines",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: >-\n  Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "no description",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\n---\n# Alpha\n"
+  },
+  {
+    "case": "a description with no text",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription:\n---\n# Alpha\n"
+  },
+  {
+    "case": "a folded description with no line under it",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n---\n# Alpha\n"
+  },
+  {
+    "case": "a description on one line that goes on",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing\n  when asked\n---\n# Alpha\n"
+  },
+  {
+    "case": "an argument hint with no quotes",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: what to do\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(git log --oneline -5)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "an argument hint that YAML reads as a list",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: [what to do]\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(git log --oneline -5)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "an argument hint in single quotes",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: 'what to do'\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(git log --oneline -5)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "an argument hint with a quote that is not escaped",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"say \"go\" now\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(git log --oneline -5)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "an argument hint on two lines",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"what\"\n  \"to do\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(git log --oneline -5)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "tools on the key's own line",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"[what to do, or 'all': everything]\"\nallowed-tools: Bash(orca-bots alpha run)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "tools with no item",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\nallowed-tools:\n---\n# Alpha\n"
+  },
+  {
+    "case": "a tool indented by four spaces",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"[what to do, or 'all': everything]\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n    - Bash(git log --oneline -5)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "a tool that YAML reads as a mapping",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"[what to do, or 'all': everything]\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(git log --format='%h: %s')\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "a tool that YAML cuts at a comment",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"[what to do, or 'all': everything]\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(gh pr view #current)\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "a tool that starts as a YAML list",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"[what to do, or 'all': everything]\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - [Bash(ls)]\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "a tool that ends with a colon",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"[what to do, or 'all': everything]\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - Bash(ls):\n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "a tool with no text",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: >-\n  Do a thing when someone asks for it. Trigger on: \"do it\", or any variant # even this.\nargument-hint: \"[what to do, or 'all': everything]\"\nallowed-tools:\n  - Bash(orca-bots alpha run)\n  - \n---\n\n<!-- cap: 100 -->\n\n# Alpha\n\nDo it.\n\n<!-- /cap -->\n"
+  },
+  {
+    "case": "no guide",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: x\n---\n\n\n"
+  },
+  {
+    "case": "a line that starts a printed guide",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n\n<!-- start of the guide orca-bots-alpha, 9 lines -->\n"
+  },
+  {
+    "case": "a line that ends a printed guide",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n# Alpha\n\n<!-- end of the guide orca-bots-alpha -->\n"
+  },
+  {
+    "case": "no heading of the first level",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n## Alpha\n\nDo it.\n"
+  },
+  {
+    "case": "a heading of the first level only in a command",
+    "ok": false,
+    "text": "---\nname: orca-bots-alpha\nsummary: Do a thing\ndescription: Do a thing when asked\n---\n```sh\n# Alpha\n```\n"
+  }
+]

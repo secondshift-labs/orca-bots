@@ -1,0 +1,13 @@
+{
+  "name": "orca-bots",
+  "owner": {
+    "name": "secondshift-labs"
+  },
+  "plugins": [
+    {
+      "name": "orca-bots",
+      "source": "./",
+      "description": "Skills for orca-bots, the command that sets up and keeps the Orca bots of secondshift-labs."
+    }
+  ]
+}

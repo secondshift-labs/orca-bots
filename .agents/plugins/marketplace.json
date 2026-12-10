@@ -1,0 +1,17 @@
+{
+  "name": "orca-bots",
+  "interface": {
+    "displayName": "Orca Bots"
+  },
+  "plugins": [
+    {
+      "name": "orca-bots",
+      "source": "./",
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
