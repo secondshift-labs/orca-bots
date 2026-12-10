@@ -24,20 +24,23 @@ import (
 // flavorLimit is the longest that the question to gadfly may take.
 const flavorLimit = 20 * time.Second
 
-// flavorDefault is one value that a flavor gives, with its source, such as "flavor acme".
-type flavorDefault struct {
-	raw    any
-	source string
+// row is one key of what `gadfly settings --format json` prints: its value and its source, such as "file",
+// "variable", "built-in" or "flavor acme".
+type row struct {
+	Value  any    `json:"value"`
+	Source string `json:"source"`
 }
 
 // asked keeps gadfly's answer for the length of the process, by the settings file that it was asked for: one
-// command reads the bot's settings more than once.
+// command reads the bot's settings more than once, and the takeover reads them too.
 var asked sync.Map
 
-// flavorAnswer is gadfly's answer: the flavor's defaults, or why they cannot be read.
-type flavorAnswer struct {
-	values map[string]flavorDefault
-	err    error
+// gadflyAnswer is gadfly's answer: the bot.* rows of `gadfly settings --format json`, or why they cannot be read.
+// missing says that there is no gadfly to ask.
+type gadflyAnswer struct {
+	rows    map[string]row
+	missing bool
+	err     error
 }
 
 // flavorDefaults gives the bot's settings the defaults that gadfly's flavor sets. A machine with no gadfly gives
@@ -45,31 +48,35 @@ type flavorAnswer struct {
 // bot`: the bot's commands would otherwise compare the automations with the built-in values, and an update would
 // write those over the ones that the flavor sets.
 func flavorDefaults(ctx context.Context, env bot.Env) (settings.Defaults, error) {
-	answer := askFlavor(ctx, env)
+	answer := askGadfly(ctx, env)
 	if answer.err != nil {
 		return nil, answer.err
 	}
 	return func(path string) (any, string, bool) {
-		v, ok := answer.values[path]
-		return v.raw, v.source, ok
+		name, ours := strings.CutPrefix(path, ID+".")
+		v, there := answer.rows["bot."+name]
+		if !ours || !there || v.Value == nil || !strings.HasPrefix(v.Source, "flavor ") {
+			return nil, "", false
+		}
+		return v.Value, v.Source, true
 	}, nil
 }
 
-func askFlavor(ctx context.Context, env bot.Env) flavorAnswer {
+func askGadfly(ctx context.Context, env bot.Env) gadflyAnswer {
 	key := settings.FilePath(env.Settings)
 	if cached, ok := asked.Load(key); ok {
-		return cached.(flavorAnswer)
+		return cached.(gadflyAnswer)
 	}
-	answer := readFlavor(ctx, env)
+	answer := readGadfly(ctx, env)
 	asked.Store(key, answer)
 	return answer
 }
 
-// readFlavor asks gadfly within flavorLimit, and within what is left of ctx: a precheck bounds it by its own time.
-func readFlavor(ctx context.Context, env bot.Env) flavorAnswer {
+// readGadfly asks gadfly within flavorLimit, and within what is left of ctx: a precheck bounds it by its own time.
+func readGadfly(ctx context.Context, env bot.Env) gadflyAnswer {
 	const command = "`gadfly settings --format json`"
-	fail := func(why string) flavorAnswer {
-		return flavorAnswer{err: &bot.DefaultsUnreadable{
+	fail := func(why string) gadflyAnswer {
+		return gadflyAnswer{err: &bot.DefaultsUnreadable{
 			Msg: "gadfly's flavor gives this bot's defaults, and cannot be read: " + command + " " + why,
 			Fix: "run `gadfly flavor check`, which says what is wrong",
 		}}
@@ -79,7 +86,7 @@ func readFlavor(ctx context.Context, env bot.Env) flavorAnswer {
 	res, err := env.Run.Capture(ctx, proc.Cmd{Name: gadflyPath(env), Args: []string{"settings", "--format", "json"}, Limit: flavorLimit})
 	switch {
 	case errors.Is(err, proc.ErrNotFound):
-		return flavorAnswer{values: map[string]flavorDefault{}}
+		return gadflyAnswer{rows: map[string]row{}, missing: true}
 	case err != nil:
 		return fail("did not answer: " + err.Error())
 	case res.Status != 0:
@@ -89,19 +96,15 @@ func readFlavor(ctx context.Context, env bot.Env) flavorAnswer {
 		}
 		return fail(why)
 	}
-	var answer map[string]struct {
-		Value  any    `json:"value"`
-		Source string `json:"source"`
-	}
+	var answer map[string]row
 	if err := json.Unmarshal(res.Stdout, &answer); err != nil {
 		return fail("printed no JSON object: " + err.Error())
 	}
-	values := map[string]flavorDefault{}
+	rows := map[string]row{}
 	for _, name := range carried {
-		v, there := answer["bot."+name]
-		if there && v.Value != nil && strings.HasPrefix(v.Source, "flavor ") {
-			values[ID+"."+name] = flavorDefault{raw: v.Value, source: v.Source}
+		if v, there := answer["bot."+name]; there {
+			rows["bot."+name] = v
 		}
 	}
-	return flavorAnswer{values: values}
+	return gadflyAnswer{rows: rows}
 }
