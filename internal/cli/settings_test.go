@@ -217,12 +217,12 @@ func TestSettingsWarnsWhenABotsDefaultsCannotBeRead(t *testing.T) {
 	m := newMachine(t).noOrca()
 	m.d.Add("gadfly", standin.Answer{Stderr: "error: the flavor acme is not there\n", Status: 3})
 	out, errOut, status := orcaBots(t, m.deps, "settings")
-	want := "warning: gadfly-review: gadfly's flavor gives this bot's defaults, and cannot be read: `gadfly settings --format json` exited with status 3: error: the flavor acme is not there; run `gadfly flavor check`, which says what is wrong\n"
+	want := "warning: gadfly-review: gadfly's settings, which give this bot's defaults, cannot be read: `gadfly settings --format json` exited with status 3: error: the flavor acme is not there; run `gadfly settings`, which says what is wrong\n"
 	if status != 0 || errOut != want || !strings.Contains(out, "gadfly-review.name             Gadfly Reviewer      built-in\n") {
 		t.Errorf("status %d, stderr %q, out:\n%s", status, errOut, out)
 	}
 	// A bot's command stops on it, with the fix.
-	if _, errOut, status := orcaBots(t, m.deps, "gadfly-review", "print", "sweep"); status != 1 || !strings.HasSuffix(errOut, "fix: run `gadfly flavor check`, which says what is wrong\n") {
+	if _, errOut, status := orcaBots(t, m.deps, "gadfly-review", "print", "sweep"); status != 1 || !strings.HasSuffix(errOut, "fix: run `gadfly settings`, which says what is wrong\n") {
 		t.Errorf("print: status %d, stderr %q", status, errOut)
 	}
 }

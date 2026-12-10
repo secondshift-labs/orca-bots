@@ -418,8 +418,8 @@ func TestAFlavorThatCannotBeReadStopsTheBotsCommands(t *testing.T) {
 		if !errors.As(err, &refusal) {
 			t.Fatalf("%s: err = %v, want defaults that cannot be read", name, err)
 		}
-		if !strings.HasPrefix(refusal.Msg, "gadfly's flavor gives this bot's defaults, and cannot be read: `gadfly settings --format json` "+name) ||
-			refusal.Fix != "run `gadfly flavor check`, which says what is wrong" {
+		if !strings.HasPrefix(refusal.Msg, "gadfly's settings, which give this bot's defaults, cannot be read: `gadfly settings --format json` "+name) ||
+			refusal.Fix != "run `gadfly settings`, which says what is wrong" {
 			t.Errorf("%s: %q, fix %q", name, refusal.Msg, refusal.Fix)
 		}
 		// The update changes nothing, and says why. Orca is not asked.
@@ -430,6 +430,28 @@ func TestAFlavorThatCannotBeReadStopsTheBotsCommands(t *testing.T) {
 		if !bot.RunPrecheck(context.Background(), spec, m.env, Sweep) {
 			t.Errorf("%s: the precheck skipped the run", name)
 		}
+	}
+}
+
+// `gadfly settings --format json` resolves every key of gadfly's, and prints nothing at all when one of them is
+// invalid, the bot's or not. So the error names gadfly's own line, which says which key it is, and the fix is
+// `gadfly settings`, which says it too, and not the flavor's check, which finds nothing wrong.
+func TestGadflySettingsThatCannotBeReadNameTheRealFailure(t *testing.T) {
+	m := newMachine(t)
+	m.d = standin.Only(t)
+	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"},
+		Stderr: "error: the setting batch.maxParallel in the settings file /home/octo/.config/gadfly/settings.json must be at least 1\n", Status: 3})
+	_, err := bot.Load(context.Background(), spec, m.env)
+	var unreadable *bot.DefaultsUnreadable
+	if !errors.As(err, &unreadable) {
+		t.Fatalf("err = %v, want defaults that cannot be read", err)
+	}
+	if want := "gadfly's settings, which give this bot's defaults, cannot be read: `gadfly settings --format json` exited with status 3: " +
+		"error: the setting batch.maxParallel in the settings file /home/octo/.config/gadfly/settings.json must be at least 1"; unreadable.Msg != want {
+		t.Errorf("the error = %q, want %q", unreadable.Msg, want)
+	}
+	if unreadable.Fix != "run `gadfly settings`, which says what is wrong" {
+		t.Errorf("the fix = %q", unreadable.Fix)
 	}
 }
 
