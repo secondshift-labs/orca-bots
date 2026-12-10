@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -640,6 +641,23 @@ func TestAGadflyThatWasNotFoundIsAskedAgainOnceThePathHasIt(t *testing.T) {
 	bot.ExtendPath(context.Background(), spec, m.env)
 	if c, err := bot.Load(context.Background(), spec, m.env); err != nil || c.Name != "Flavor Bot" {
 		t.Errorf("the name = %q, %v; want the flavor's", c.Name, err)
+	}
+}
+
+// A precheck reads gadfly's settings with what is left of its own time. A read that the caller's time cut short
+// says the time that it had, and is not kept for the process: a later read with time of its own asks again.
+func TestAReadThatTheCallersTimeCutShortIsNotKept(t *testing.T) {
+	m := newMachine(t)
+	m.d = standin.New(t)
+	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: `{"bot.name": {"value": "Flavor Bot", "source": "flavor acme"}}` + "\n", Run: "sleep 1"})
+	short, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	_, err := bot.Load(short, spec, m.env)
+	if err == nil || strings.Contains(err.Error(), "20s") || !regexp.MustCompile(`after [23]00ms$`).MatchString(err.Error()) {
+		t.Errorf("the cut-short read: %v", err)
+	}
+	if c, err := bot.Load(context.Background(), spec, m.env); err != nil || c.Name != "Flavor Bot" {
+		t.Errorf("the later read: %q, %v", c.Name, err)
 	}
 }
 
