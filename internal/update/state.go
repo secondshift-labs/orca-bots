@@ -56,6 +56,9 @@ type FinishStep struct {
 	Behind []string `json:"behind"`
 	// Harnesses names each harness that the plugin was not installed in.
 	Harnesses []string `json:"harnesses,omitempty"`
+	// Unread names each bot whose defaults could not be read, so that its automations were not looked at. That
+	// is no failure of the step, and is said all the same.
+	Unread []string `json:"unread,omitempty"`
 }
 
 func statePath(env settings.Env) string {

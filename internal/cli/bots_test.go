@@ -205,6 +205,22 @@ func TestUpdateWarnsAndGoesOnPastDefaultsThatCannotBeRead(t *testing.T) {
 			t.Errorf("%q: status %d, stderr %q, orca asked %q\n%s", args, status, errOut, d.Calls("orca"), out)
 		}
 	}
+
+	// In the background, the step records the bot, and a later command says so.
+	deps, d, _ := lookMachine(t, "0.4.0", "0.5.0", "")
+	if _, _, status := orcaBots(t, deps, "bots"); status != 0 {
+		t.Fatalf("the command that starts the update: status %d", status)
+	}
+	deps.Version = "0.5.0"
+	managed(t, deps)
+	d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stderr: "error: the flavor acme is not there\n", Status: 3})
+	if _, _, status := orcaBots(t, deps, "update", "--finish"); status != 0 {
+		t.Fatalf("the background finish: status %d", status)
+	}
+	deps.StderrIsTerminal = onTerminal
+	if _, errOut, _ := orcaBots(t, deps, "bots"); !strings.Contains(errOut, "notice: orca-bots updated itself from 0.4.0 to 0.5.0, but did not look at the automations of gadfly-review, whose defaults cannot be read; run `orca-bots gadfly-review status`, which says why") {
+		t.Errorf("the next command: stderr %q", errOut)
+	}
 }
 
 func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {

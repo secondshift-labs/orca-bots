@@ -167,12 +167,14 @@ func (d Deps) updateFinish(ctx context.Context, env update.Env) error {
 		if errors.As(err, &unreadable) {
 			// As gadfly's own update does, this warns and goes on: the binary and the plugin did install, and
 			// the fault is in the source of the defaults. The bot's step is skipped all the same, so that the
-			// built-in values never take the place of the ones that the source sets. A later update that can read
-			// it again brings the automations up to date, so the bot is not left behind.
+			// built-in values never take the place of the ones that the source sets. It is not counted as left
+			// behind, and is recorded on its own.
 			d.warn("the automations of %s were not looked at, because its defaults cannot be read: %s", s.ID, unreadable.Msg)
 			if unreadable.Fix != "" {
 				d.fix(unreadable.Fix)
 			}
+			// An update in the background has no reader: the record lets a later command say it.
+			step.Unread = append(step.Unread, s.ID)
 			continue
 		}
 		if err != nil {

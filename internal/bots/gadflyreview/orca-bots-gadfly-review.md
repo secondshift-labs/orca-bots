@@ -68,7 +68,9 @@ gadfly 4's `gadfly bot` finds the bot's automations by their names, and its `gad
 - A gadfly that prints the sweep's steps still has `gadfly bot`. The command refuses, exits `1`, and says to update gadfly first. It writes nothing and asks Orca nothing.
 - A gadfly with no `bot` command lets the command go on: it exits `2`, and says `error: unknown command "bot" for "gadfly"`, exactly.
 - orca-bots looks for gadfly on `PATH`, then where gadfly's installer puts it, the folder of `GADFLY_INSTALL_DIR` or `~/.local/bin`, then in the prechecks of gadfly's own automations in Orca. A machine where none of them has gadfly goes on only when gadfly's record of the bot is not there either. With the record there, the command refuses, and says to put gadfly on `PATH`: a gadfly 4 off this shell's `PATH` would still rewrite the automations at each daily run.
-- Any other answer is one that orca-bots cannot read, and it refuses as for a gadfly that still has `gadfly bot`.
+- Any other answer is one that orca-bots cannot read, and it refuses too. Its `fix:` line says to run `gadfly bot print sweep` by hand to see why: a gadfly that hangs, or fails on its own settings, says what is wrong there.
+- A gadfly 4's refusal says what it would do: its `gadfly update` would rewrite the automations back to gadfly's wording.
+- Before the takeover, `status` says that another program still writes an automation whose prompt is gadfly's, and promises no rewrite: the update would refuse while gadfly still manages the bot.
 
 `orca-bots update` never starts this on its own: its last step updates only a bot that orca-bots already has a record of. The daily automation and an update in the background leave a bot that gadfly still manages alone.
 

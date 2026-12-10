@@ -332,7 +332,9 @@ type drift struct{ prompt, precheck, limit bool }
 func (d drift) any() bool { return d.prompt || d.precheck || d.limit }
 
 // sentence says what differs and what rewrites it: "its prompt differs; `orca-bots <bot> update` rewrites it".
-func (d drift) sentence(s *Spec) string {
+// other says that another program still writes the automation, before orca-bots took the bot over: an update
+// then takes it over only once that program lets the bot go, and the sentence promises no rewrite.
+func (d drift) sentence(s *Spec, other bool) string {
 	var parts []string
 	if d.prompt {
 		parts = append(parts, "its prompt")
@@ -345,10 +347,14 @@ func (d drift) sentence(s *Spec) string {
 		parts = append(parts, "its precheck's time limit")
 	}
 	command := "`orca-bots " + s.ID + " update`"
+	what, verb, it := strings.Join(parts, " and "), "differ", "them"
 	if len(parts) == 1 {
-		return parts[0] + " differs; " + command + " rewrites it"
+		verb, it = "differs", "it"
 	}
-	return strings.Join(parts, " and ") + " differ; " + command + " rewrites them"
+	if other {
+		return what + " " + verb + "; another program still writes " + it + ", and " + command + " takes " + it + " over once that program lets the bot go"
+	}
+	return what + " " + verb + "; " + command + " rewrites " + it
 }
 
 // driftOf compares an automation with what this binary writes. The time limit counts too: the settings allow a
@@ -440,7 +446,7 @@ func Setup(ctx context.Context, s *Spec, env Env) error {
 				note = "found by its id; the setting " + s.key(kind+"Name") + " says " + strconv.Quote(name)
 			}
 			if d := c.driftOf(s, kind, a); d.any() {
-				note += "; " + d.sentence(s)
+				note += "; " + d.sentence(s, false)
 			}
 			env.say("automation: %s (%s)\n", a.Name, note)
 			continue
@@ -769,6 +775,7 @@ func Status(ctx context.Context, s *Spec, env Env) error {
 	if err != nil {
 		return err
 	}
+	_, taken, _ := ReadState(s, env.Settings)
 	have, err := find(ctx, s, client, c, st)
 	if err != nil {
 		return unreachable(err)
@@ -793,7 +800,8 @@ func Status(ctx context.Context, s *Spec, env Env) error {
 		}
 		written := "its prompt and its precheck are current"
 		if d := c.driftOf(s, kind, a); d.any() {
-			written = d.sentence(s)
+			// Before the takeover, a prompt of the other program's is still that program's to write.
+			written = d.sentence(s, !taken && s.Adopts != nil && s.Adopts(kind, a.Prompt))
 		}
 		env.say("automation: %s — %s, on the schedule %s; %s\n", a.Name, state, shown(a.Schedule), written)
 		if a.Name != c.Names[kind] {
