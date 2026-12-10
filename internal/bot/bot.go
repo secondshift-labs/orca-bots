@@ -159,10 +159,13 @@ func ShellWord(path string) string {
 }
 
 // Wanted is what this binary writes into an automation: its prompt, which is one fixed sentence, and the
-// command of its precheck. Both hold the binary's full path, because the PATH of an automation is Orca's.
+// command of its precheck. Both hold the binary's full path, because the PATH of an automation is Orca's. The
+// precheck's command also holds the time that Orca gives it, which orca-bots writes in the same edit, so that the
+// precheck knows Orca's limit before it reads any setting.
 func (c Config) Wanted(s *Spec, kind string) (prompt, precheck string) {
 	self := ShellWord(c.Binary)
-	return "Run `" + self + " " + s.ID + " print " + kind + "` and follow what it prints.", self + " " + s.ID + " precheck " + kind
+	return "Run `" + self + " " + s.ID + " print " + kind + "` and follow what it prints.",
+		self + " " + s.ID + " precheck " + kind + " --seconds " + strconv.Itoa(c.PrecheckSeconds)
 }
 
 // fill puts the settings' values and the binary's path into a shipped text.
@@ -919,12 +922,13 @@ func fileSeconds(s *Spec, env Env) int {
 // RunPrecheck is the precheck of one kind of the bot's automations. It reports whether the run goes ahead. No
 // fault may skip a run: a fault is printed on Err, and the run goes ahead to meet it where a person reads it.
 //
-// Orca stops a precheck at its limit, the setting <bot>.precheckSeconds, and a stopped precheck skips the run. So
-// the whole precheck counts from its start: the reading of the bot's defaults, which can ask another program,
-// and then the bot's check. That reading has the time that the file's value, or the built-in one, allows, and
-// the check has what is left of the time that the value which was read allows. A precheck that runs out lets
-// the run go ahead.
-func RunPrecheck(ctx context.Context, s *Spec, env Env, kind string) (due bool) {
+// Orca stops a precheck at its limit, and a stopped precheck skips the run. So the whole precheck counts from its
+// start: the reading of the bot's defaults, which can ask another program, and then the bot's check. seconds is
+// Orca's limit, as the precheck's command line gives it, and bounds both. An automation that an older orca-bots
+// wrote gives none, 0: the reading then has the time that the settings file's <bot>.precheckSeconds, or the
+// built-in value, allows, and the check what is left of the time that the value which was read allows. A
+// precheck that runs out lets the run go ahead.
+func RunPrecheck(ctx context.Context, s *Spec, env Env, kind string, seconds int) (due bool) {
 	start := time.Now()
 	fault := func(err error) bool {
 		if env.Err != nil {
@@ -932,14 +936,21 @@ func RunPrecheck(ctx context.Context, s *Spec, env Env, kind string) (due bool) 
 		}
 		return true
 	}
-	read, cancelRead := context.WithDeadline(ctx, start.Add(budget(fileSeconds(s, env))))
+	given := seconds > 0
+	if !given {
+		seconds = fileSeconds(s, env)
+	}
+	read, cancelRead := context.WithDeadline(ctx, start.Add(budget(seconds)))
 	defer cancelRead()
 	ExtendPath(read, s, env)
 	c, err := Load(read, s, env)
 	if err != nil {
 		return fault(err)
 	}
-	deadline := start.Add(budget(c.PrecheckSeconds))
+	if !given {
+		seconds = c.PrecheckSeconds
+	}
+	deadline := start.Add(budget(seconds))
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
 	// A limit of nothing would be the runner's own default. The context has run out by then all the same.

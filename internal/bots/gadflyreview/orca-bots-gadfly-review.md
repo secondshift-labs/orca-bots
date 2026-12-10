@@ -29,7 +29,7 @@ The orca-bots-cli skill is the reference of every orca-bots command. This guide 
 | `sweep` | `gadfly review sweep` | `0 9-17 * * 1-5` | Starts one Orca worker in the project `code-reviews`, which runs the sweep of gadfly's gadfly-review-batch skill, and reports what the worker passed on. |
 | `daily` | `gadfly daily update` | `30 8 * * 1-5` | Runs `gadfly update`, and then `orca-bots update`, even when the first one fails, and reports how each ended. |
 
-Each automation's prompt is one sentence: "Run `<path>/orca-bots gadfly-review print <kind>` and follow what it prints." So the steps are text inside the orca-bots binary, and change with an update of orca-bots. Each precheck is `<path>/orca-bots gadfly-review precheck <kind>`. Both strings hold the binary's full path.
+Each automation's prompt is one sentence: "Run `<path>/orca-bots gadfly-review print <kind>` and follow what it prints." So the steps are text inside the orca-bots binary, and change with an update of orca-bots. Each precheck is `<path>/orca-bots gadfly-review precheck <kind> --seconds <N>`, where `N` is the time that Orca gives it. Both strings hold the binary's full path.
 
 ## The prechecks
 

@@ -191,13 +191,13 @@ orca-bots <bot> status
 orca-bots <bot> setup
 orca-bots <bot> update
 orca-bots <bot> print <kind|setup>
-orca-bots <bot> precheck <kind>
+orca-bots <bot> precheck <kind> [--seconds N]
 orca-bots <bot> image <file>
 ```
 
 Every bot has these commands. `<kind>` is one of the bot's automations, such as `sweep` or `daily` for the gadfly review bot.
 
-Orca keeps two strings for each automation: its prompt and its precheck. The prompt is one fixed sentence, "Run `<path>/orca-bots <bot> print <kind>` and follow what it prints." So the steps that the bot follows are text inside the binary, and change with an update of orca-bots. The precheck is `<path>/orca-bots <bot> precheck <kind>`. Both strings hold the binary's full path. Orca also keeps the time that it gives the precheck, which is the setting `<bot>.precheckSeconds`, from 1 to 600 seconds.
+Orca keeps two strings for each automation: its prompt and its precheck. The prompt is one fixed sentence, "Run `<path>/orca-bots <bot> print <kind>` and follow what it prints." So the steps that the bot follows are text inside the binary, and change with an update of orca-bots. The precheck is `<path>/orca-bots <bot> precheck <kind> --seconds <N>`, where `N` is the time that Orca gives the precheck, written in the same edit as that time, so that the precheck knows Orca's limit before it reads any setting. Both strings hold the binary's full path. Orca also keeps the time that it gives the precheck, which is the setting `<bot>.precheckSeconds`, from 1 to 600 seconds.
 
 | Command | Effect |
 |---|---|
@@ -205,7 +205,7 @@ Orca keeps two strings for each automation: its prompt and its precheck. The pro
 | `setup` | Finds the bot named by `<bot>.name`. For a bot with a project, finds the Orca project named by `<bot>.project`, or makes it: a git repository with one empty commit in the folder of `<bot>.projectFolder`. Creates each automation, named and scheduled by the settings, turned off. What it finds, it leaves as it is, so it can run again. |
 | `update` | Compares each automation's prompt, precheck and precheck time limit with what this orca-bots writes, rewrites what differs, and prints the old value. An old prompt of several lines is one that its owner wrote: `update` first writes it whole into a file under `<bot>-replaced` in orca-bots' state folder, and prints its first line and that file's path. `orca-bots update` runs it as its last step for each bot that orca-bots set up. |
 | `print` | Prints one text with the settings' values and the binary's full path in place: each kind is the steps of that automation, and `setup` says how to make the bot. It asks Orca nothing and writes nothing. |
-| `precheck` | The precheck that Orca runs before each run of an automation. It exits `0` to run it and `1` to skip it. A fault exits `0` too, after an `error:` line, so that a fault never skips a run. It gives itself a quarter less time than Orca gives it, and at least a second less, counted from its start, so that reading a bot's defaults, such as a gadfly flavor's, spends that time too. |
+| `precheck` | The precheck that Orca runs before each run of an automation. It exits `0` to run it and `1` to skip it. A fault exits `0` too, after an `error:` line, so that a fault never skips a run. It gives itself a quarter less time than Orca gives it, which `--seconds` says, and at least a second less, counted from its start, so that reading a bot's defaults, such as a gadfly flavor's, spends that time too. An automation that an older orca-bots wrote has no `--seconds`: its precheck still runs, with the setting `<bot>.precheckSeconds`, until `update` rewrites it. |
 | `image <file>` | Writes the bot's image to a new PNG file, to choose as your bot's image in Orca. A bot with no image has no such command. |
 
 The first `setup` or `update` of a bot, with no record of orca-bots' for it, takes over what another program recorded for the bot, where the bot has such a program: the gadfly review bot takes over `gadfly bot`. A bot can refuse that first run while the other program still manages it. Nothing is written then, and the next `setup` or `update` asks again.

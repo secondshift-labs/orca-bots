@@ -157,30 +157,7 @@ setup says how to make the bot in Orca. Each text holds the settings' values and
 				return err
 			}),
 		},
-		&cobra.Command{
-			Use:   "precheck <" + strings.Join(kinds, "|") + ">",
-			Short: "Decide whether a scheduled run of an automation goes ahead",
-			Long: `It is the precheck that Orca runs before each run. Exit 0 runs it, and exit 1 skips it.
-A fault exits 0 too, after an error line, so that a fault never skips a run.
-It gives itself less time than Orca gives it, which is the setting ` + id + `.precheckSeconds.`,
-			Example: "orca-bots " + id + " precheck " + kinds[0],
-			// Orca runs it at each scheduled time, and reads its status. A look for a newer release would
-			// spend the precheck's time, and an update beside it would change the binary of the run.
-			Annotations:       map[string]string{noNotice: "true", noUpdate: "true"},
-			ValidArgsFunction: words(kinds...),
-			Args: func(_ *cobra.Command, args []string) error {
-				if len(args) != 1 || !slices.Contains(kinds, args[0]) {
-					return usage(id + " precheck takes the kind of one automation: " + strings.Join(kinds, ", "))
-				}
-				return nil
-			},
-			RunE: run(func(cmd *cobra.Command, args []string) error {
-				if bot.RunPrecheck(cmd.Context(), s, deps.botEnv(), args[0]) {
-					return nil
-				}
-				return &Error{Kind: Refused}
-			}),
-		},
+		newPrecheck(deps, s),
 	)
 	if len(s.Image) > 0 {
 		cmd.AddCommand(&cobra.Command{
@@ -225,4 +202,42 @@ func (d Deps) saidUpdate(done bot.Outcome) error {
 		_, err = fmt.Fprintln(d.Stdout, "the bot's automations are current")
 	}
 	return err
+}
+
+// newPrecheck is a bot's precheck command, which Orca runs before each scheduled run.
+func newPrecheck(deps Deps, s *bot.Spec) *cobra.Command {
+	id, kinds := s.ID, s.Kinds()
+	var seconds int
+	cmd := &cobra.Command{
+		Use:   "precheck <" + strings.Join(kinds, "|") + ">",
+		Short: "Decide whether a scheduled run of an automation goes ahead",
+		Long: `It is the precheck that Orca runs before each run. Exit 0 runs it, and exit 1 skips it.
+A fault exits 0 too, after an error line, so that a fault never skips a run.
+It gives itself less time than Orca gives it, which --seconds says, from 1 to 600.
+orca-bots writes --seconds into the automation with Orca's limit.
+Without it, the setting ` + id + `.precheckSeconds counts.`,
+		Example: "orca-bots " + id + " precheck " + kinds[0] + " --seconds 60",
+		// Orca runs it at each scheduled time, and reads its status. A look for a newer release would
+		// spend the precheck's time, and an update beside it would change the binary of the run.
+		Annotations:       map[string]string{noNotice: "true", noUpdate: "true"},
+		ValidArgsFunction: words(kinds...),
+		Args: func(cmd *cobra.Command, args []string) error {
+			if len(args) != 1 || !slices.Contains(kinds, args[0]) {
+				return usage(id + " precheck takes the kind of one automation: " + strings.Join(kinds, ", "))
+			}
+			// Orca takes a precheck's time limit from 1 to 600 seconds.
+			if cmd.Flags().Changed("seconds") && (seconds < 1 || seconds > 600) {
+				return usage("--seconds takes a whole number from 1 to 600, the time that Orca gives the precheck")
+			}
+			return nil
+		},
+		RunE: run(func(cmd *cobra.Command, args []string) error {
+			if bot.RunPrecheck(cmd.Context(), s, deps.botEnv(), args[0], seconds) {
+				return nil
+			}
+			return &Error{Kind: Refused}
+		}),
+	}
+	cmd.Flags().IntVar(&seconds, "seconds", 0, "The time that Orca gives the precheck, which orca-bots writes beside it")
+	return cmd
 }

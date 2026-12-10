@@ -28,8 +28,8 @@ const binary = "/opt/orca-bots/bin/orca-bots"
 const (
 	sweepPrompt = "Run `/opt/orca-bots/bin/orca-bots gadfly-review print sweep` and follow what it prints."
 	dailyPrompt = "Run `/opt/orca-bots/bin/orca-bots gadfly-review print daily` and follow what it prints."
-	sweepCheck  = "/opt/orca-bots/bin/orca-bots gadfly-review precheck sweep"
-	dailyCheck  = "/opt/orca-bots/bin/orca-bots gadfly-review precheck daily"
+	sweepCheck  = "/opt/orca-bots/bin/orca-bots gadfly-review precheck sweep --seconds 60"
+	dailyCheck  = "/opt/orca-bots/bin/orca-bots gadfly-review precheck daily --seconds 60"
 )
 
 // spec is the bot under test.
@@ -492,8 +492,9 @@ func TestAnOldPromptThatCannotBeKeptIsNotReplaced(t *testing.T) {
 }
 
 func TestAPrecheckTimeLimitThatDiffersIsRewritten(t *testing.T) {
-	// The settings give a precheck 90 seconds, and Orca still stops it after the 60 that it was made with.
-	// Both strings are current.
+	// The settings give a precheck 90 seconds, and Orca still stops it after the 60 that it was made with. The
+	// precheck's command holds Orca's limit, so it differs too, and the edit writes both.
+	sweepCheck90 := strings.TrimSuffix(sweepCheck, "60") + "90"
 	m := newMachine(t)
 	m.settings(`{"gadfly-review": {"precheckSeconds": 90}}`)
 	m.orca(theBot, "", automation("auto-1", "gadfly review sweep", "bot-1", sweepPrompt, sweepCheck, true))
@@ -501,7 +502,7 @@ func TestAPrecheckTimeLimitThatDiffersIsRewritten(t *testing.T) {
 	if stale, err := Stale(context.Background(), m.env); err != nil || !stale {
 		t.Errorf("stale = %v, %v, want true", stale, err)
 	}
-	if err := Status(context.Background(), m.env); err != nil || !strings.Contains(m.out.String(), "; its precheck's time limit differs; `orca-bots gadfly-review update` rewrites it\n") {
+	if err := Status(context.Background(), m.env); err != nil || !strings.Contains(m.out.String(), "; its precheck differs; `orca-bots gadfly-review update` rewrites it\n") {
 		t.Errorf("status: err %v, stdout %q", err, m.out)
 	}
 	m.out.Reset()
@@ -509,12 +510,21 @@ func TestAPrecheckTimeLimitThatDiffersIsRewritten(t *testing.T) {
 	if err != nil || done.Edited != 1 {
 		t.Fatalf("done %+v, err %v, want one edit", done, err)
 	}
-	if got, want := m.out.String(), "updated the automation gadfly review sweep\n  its precheck's time limit was: 60s, and is now 90s\n"; got != want {
+	if got, want := m.out.String(), "updated the automation gadfly review sweep\n  its precheck was: "+sweepCheck+"\n  its precheck's time limit was: 60s, and is now 90s\n"; got != want {
 		t.Errorf("stdout = %q, want %q", got, want)
 	}
 	calls := m.calls()
-	if want := "automations edit --id auto-1 --prompt " + sweepPrompt + " --precheck " + sweepCheck + " --precheck-timeout 90"; calls[len(calls)-1] != want {
+	if want := "automations edit --id auto-1 --prompt " + sweepPrompt + " --precheck " + sweepCheck90 + " --precheck-timeout 90"; calls[len(calls)-1] != want {
 		t.Errorf("the edit =\n%s\nwant\n%s", calls[len(calls)-1], want)
+	}
+
+	// A limit that its owner changed in Orca, under a current command, is rewritten too.
+	m = newMachine(t)
+	m.settings(`{"gadfly-review": {"precheckSeconds": 90}}`)
+	m.orca(theBot, "", automation("auto-1", "gadfly review sweep", "bot-1", sweepPrompt, sweepCheck90, true))
+	m.d.Add("orca", standin.Answer{When: []string{"automations", "runs"}, Stdout: ok(`{"runs":[]}`)})
+	if err := Status(context.Background(), m.env); err != nil || !strings.Contains(m.out.String(), "; its precheck's time limit differs; `orca-bots gadfly-review update` rewrites it\n") {
+		t.Errorf("status of a limit alone: err %v, stdout %q", err, m.out)
 	}
 }
 
@@ -785,7 +795,7 @@ func TestABinaryInAFolderWithASpaceIsOneWordOfBothStrings(t *testing.T) {
 		t.Fatal(err)
 	}
 	quoted := `'/Users/octo/My Tools/it'\''s/orca-bots'`
-	want := "automations edit --id auto-1 --prompt Run `" + quoted + " gadfly-review print sweep` and follow what it prints. --precheck " + quoted + " gadfly-review precheck sweep --precheck-timeout 60"
+	want := "automations edit --id auto-1 --prompt Run `" + quoted + " gadfly-review print sweep` and follow what it prints. --precheck " + quoted + " gadfly-review precheck sweep --seconds 60 --precheck-timeout 60"
 	if calls := m.calls(); calls[len(calls)-1] != want {
 		t.Errorf("the edit =\n%s\nwant\n%s", calls[len(calls)-1], want)
 	}

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/secondshift-labs/orca-bots/internal/bot"
 	"github.com/secondshift-labs/orca-bots/internal/bots/gadflyreview"
@@ -39,7 +40,7 @@ func botAutomation(prompt, precheck string) string {
 
 const (
 	sweepPrompt = "Run `/opt/orca-bots/bin/orca-bots gadfly-review print sweep` and follow what it prints."
-	sweepCheck  = "/opt/orca-bots/bin/orca-bots gadfly-review precheck sweep"
+	sweepCheck  = "/opt/orca-bots/bin/orca-bots gadfly-review precheck sweep --seconds 60"
 )
 
 func TestBotPrintGivesAnAutomationsSteps(t *testing.T) {
@@ -196,7 +197,7 @@ func TestUpdateWarnsAndGoesOnPastDefaultsThatCannotBeRead(t *testing.T) {
 		deps, d, target := updateMachine(t, "0.5.0", "0.5.0")
 		managed(t, deps)
 		d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stderr: "error: the flavor acme is not there\n", Status: 3})
-		botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
+		botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep --seconds 60"))
 		out, errOut, status := orcaBots(t, deps, args...)
 		want := "warning: the automations of gadfly-review were not looked at, because its defaults cannot be read: " +
 			"gadfly's settings, which give this bot's defaults, cannot be read: `gadfly settings --format json` exited with status 3: error: the flavor acme is not there\n" +
@@ -240,7 +241,7 @@ func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {
 	// orca-bots set up.
 	deps, d, target := updateMachine(t, "0.5.0", "0.5.0")
 	managed(t, deps)
-	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
+	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep --seconds 60"))
 	out, errOut, status := orcaBots(t, deps, "update")
 	want := "updated the automation gadfly review sweep\n  its prompt was: an older sentence\norca-bots 0.5.0 is the release for this machine; no binary was installed\n"
 	if status != 0 || errOut != "" || !strings.HasSuffix(out, want) || edits(d) != 1 {
@@ -249,21 +250,21 @@ func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {
 	// The new binary is started with --finish after an install, and does the same.
 	deps, d, target = updateMachine(t, "0.5.0", "0.5.0")
 	managed(t, deps)
-	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
+	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep --seconds 60"))
 	if out, errOut, status := orcaBots(t, deps, "update", "--finish"); status != 0 || errOut != "" || !strings.Contains(out, "updated the automation gadfly review sweep\n") || edits(d) != 1 {
 		t.Errorf("--finish: status %d, stderr %q, %d edits\n%s", status, errOut, edits(d), out)
 	}
 	// Current automations are said to be so, under the bot's id.
 	deps, d, target = updateMachine(t, "0.5.0", "0.5.0")
 	managed(t, deps)
-	botOrca(d, botAutomation(prompt(target), target+" gadfly-review precheck sweep"))
+	botOrca(d, botAutomation(prompt(target), target+" gadfly-review precheck sweep --seconds 60"))
 	if out, _, status := orcaBots(t, deps, "update", "--finish"); status != 0 || !strings.Contains(out, "gadfly-review: the bot's automations are current\n") {
 		t.Errorf("current: status %d\n%s", status, out)
 	}
 	// --plugins is the plugin alone.
 	deps, d, target = updateMachine(t, "0.5.0", "0.5.0")
 	managed(t, deps)
-	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
+	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep --seconds 60"))
 	if _, _, status := orcaBots(t, deps, "update", "--plugins"); status != 0 || len(d.Calls("orca")) != 0 {
 		t.Errorf("--plugins: status %d, and orca was asked %q", status, d.Calls("orca"))
 	}
@@ -271,7 +272,7 @@ func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {
 	deps, d, target = updateMachine(t, "0.5.0", "0.5.0")
 	managed(t, deps)
 	d.Add("orca", standin.Answer{When: []string{"automations", "edit"}, Stdout: `{"ok":false,"error":{"code":"invalid_argument","message":"no such automation"}}` + "\n", Status: 1})
-	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
+	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep --seconds 60"))
 	if _, errOut, status := orcaBots(t, deps, "update"); status != 1 || !strings.Contains(errOut, "no such automation") || !strings.Contains(errOut, "the automations of gadfly-review were not brought up to date") {
 		t.Errorf("a refused edit: status %d, stderr %q", status, errOut)
 	}
@@ -283,7 +284,7 @@ func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {
 		standin.Answer{When: []string{"install"}, Stderr: "could not clone\n", Status: 1},
 	)
 	d.Add("orca", standin.Answer{When: []string{"automations", "edit"}, Stdout: `{"ok":false,"error":{"code":"invalid_argument","message":"no such automation"}}` + "\n", Status: 1})
-	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
+	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep --seconds 60"))
 	out, errOut, status = orcaBots(t, deps, "update", "--finish")
 	if status != 1 || !strings.Contains(out, "pi: the plugin was not installed") || !strings.Contains(errOut, "no such automation") {
 		t.Errorf("a harness and the bot both failed: status %d, stdout %q, stderr %q", status, out, errOut)
@@ -310,6 +311,34 @@ func TestAPrecheckExitsZeroToRunAndOneToSkip(t *testing.T) {
 	}
 	if _, errOut, status := orcaBots(t, deps, "gadfly-review", "precheck", "setup"); status != 2 || errOut != "error: gadfly-review precheck takes the kind of one automation: sweep, daily\n" {
 		t.Errorf("a text that is no automation: status %d, stderr %q", status, errOut)
+	}
+}
+
+// Orca's limit is on the precheck's own command line, which orca-bots writes in the same edit as the limit
+// itself. The precheck counts with it from its start, before it reads any setting: a flavor that lowers the limit,
+// with a gadfly that answers late, can no longer take the precheck past the time that Orca gives it.
+func TestAPrecheckTakesOrcasLimitFromItsCommandLine(t *testing.T) {
+	deps, d := botMachine(t)
+	d.Add("gadfly",
+		standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: `{"bot.precheckSeconds": {"value": 4, "source": "flavor acme"}}` + "\n", Run: "sleep 6"},
+		standin.Answer{When: []string{"sweep", "--check"}, Run: "sleep 30"},
+	)
+	start := time.Now()
+	_, errOut, status := orcaBots(t, deps, "gadfly-review", "precheck", "sweep", "--seconds", "4")
+	if took := time.Since(start); took >= 4*time.Second || status != 0 || !strings.HasPrefix(errOut, "error: ") {
+		t.Errorf("took %v, status %d, stderr %q; want a run that goes ahead within the 4 seconds that Orca gives", took, status, errOut)
+	}
+	// An automation that an older orca-bots wrote has no --seconds. Its precheck still runs, with the setting.
+	deps, d = botMachine(t)
+	d.Add("gadfly",
+		standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: "{}\n"},
+		standin.Answer{When: []string{"sweep", "--check"}, Stdout: "nothing to review\n", Status: 1},
+	)
+	if out, _, status := orcaBots(t, deps, "gadfly-review", "precheck", "sweep"); status != 1 || out != "nothing to review\n" {
+		t.Errorf("with no --seconds: status %d, out %q", status, out)
+	}
+	if _, errOut, status := orcaBots(t, deps, "gadfly-review", "precheck", "sweep", "--seconds", "0"); status != 2 || !strings.Contains(errOut, "from 1 to 600") {
+		t.Errorf("--seconds 0: status %d, stderr %q", status, errOut)
 	}
 }
 
