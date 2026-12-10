@@ -38,7 +38,7 @@ Orca runs a precheck before each scheduled run: status 0 runs it, and any other 
 - The sweep's precheck runs `gadfly sweep --check`, and takes its answer: 0 when the sweep has work, 1 when it has none. gadfly's lines are passed on.
 - The daily precheck lets the run go ahead when a newer orca-bots is there to install, when an automation of the bot has a prompt, a precheck or a time limit that differs from what this orca-bots writes, or when `gadfly update --check` exits 0.
 
-A fault never skips a run. A precheck that fails, or a gadfly check that ends with a status other than 0 or 1, prints an `error:` line and exits 0, so that the run meets the same fault where its owner reads it. The precheck gives itself a quarter less time than Orca gives it, at least one second less, so that it is the one that runs out and not Orca's limit.
+A fault never skips a run. A precheck that fails, or a gadfly check that ends with a status other than 0 or 1, prints an `error:` line and exits 0, so that the run meets the same fault where its owner reads it. The precheck gives itself a quarter less time than Orca gives it, at least one second less, so that it is the one that runs out and not Orca's limit. That time counts from its start: asking `gadfly settings` for the flavor's defaults spends it too, and a gadfly that answers late leaves the check less of it.
 
 Orca gives a precheck a short `PATH`, which holds `gh` and `git` and not `orca` or `gadfly`. So a precheck first adds, after its own `PATH`, the folders where `setup` or `update` found `orca`, `gh`, `git`, `loupe` and `gadfly`, or the folders of the setting `gadfly-review.precheckPath` in their place.
 

@@ -81,14 +81,15 @@ type Config struct {
 	Binary string
 }
 
-// Settings reads a bot's settings: the file, then the bot's defaults, then the built-in values.
-func Settings(s *Spec, env Env) (*settings.Settings, error) {
+// Settings reads a bot's settings: the file, then the bot's defaults, then the built-in values. ctx bounds the
+// reading of the defaults.
+func Settings(ctx context.Context, s *Spec, env Env) (*settings.Settings, error) {
 	set, err := settings.Load(env.Settings, s.Keys())
 	if err != nil {
 		return nil, err
 	}
 	if s.Defaults != nil {
-		defaults, err := s.Defaults(env)
+		defaults, err := s.Defaults(ctx, env)
 		if err != nil {
 			var unreadable *DefaultsUnreadable
 			if !errors.As(err, &unreadable) {
@@ -102,8 +103,8 @@ func Settings(s *Spec, env Env) (*settings.Settings, error) {
 }
 
 // Load reads a bot's settings.
-func Load(s *Spec, env Env) (Config, error) {
-	set, err := Settings(s, env)
+func Load(ctx context.Context, s *Spec, env Env) (Config, error) {
+	set, err := Settings(ctx, s, env)
 	if err != nil {
 		return Config{}, err
 	}
@@ -188,7 +189,7 @@ func (c Config) fill(s *Spec, env Env, text string) string {
 
 // Print returns one of the bot's texts, with the settings' values and the binary's full path in place: the steps
 // of a kind of automation, or how to make the bot. It writes nothing and asks Orca nothing.
-func Print(s *Spec, env Env, name string) (string, error) {
+func Print(ctx context.Context, s *Spec, env Env, name string) (string, error) {
 	text := ""
 	if name == SetupText {
 		text = s.SetupSteps
@@ -201,7 +202,7 @@ func Print(s *Spec, env Env, name string) (string, error) {
 	if text == "" {
 		return "", &Refusal{Msg: "there is no text named " + strconv.Quote(name), Fix: "the texts are " + strings.Join(s.Texts(), ", ")}
 	}
-	c, err := Load(s, env)
+	c, err := Load(ctx, s, env)
 	if err != nil {
 		return "", err
 	}
@@ -397,7 +398,7 @@ func Setup(ctx context.Context, s *Spec, env Env) error {
 	if err := adopt(ctx, s, env); err != nil {
 		return err
 	}
-	c, err := Load(s, env)
+	c, err := Load(ctx, s, env)
 	if err != nil {
 		return err
 	}
@@ -599,7 +600,7 @@ func recordTools(s *Spec, env Env, st *State) {
 // binary writes. With no Orca, an Orca from before bots, no bot of the settings' name or no automation, nothing
 // is stale.
 func Stale(ctx context.Context, s *Spec, env Env) (bool, error) {
-	c, err := Load(s, env)
+	c, err := Load(ctx, s, env)
 	if err != nil {
 		return false, err
 	}
@@ -642,7 +643,7 @@ func Update(ctx context.Context, s *Spec, env Env) (Outcome, error) {
 	if err := adopt(ctx, s, env); err != nil {
 		return Outcome{}, err
 	}
-	c, err := Load(s, env)
+	c, err := Load(ctx, s, env)
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -758,7 +759,7 @@ func shown(text string) string {
 // program that is no longer in the folder that the state records, and any other automation of the bot. It only
 // reads.
 func Status(ctx context.Context, s *Spec, env Env) error {
-	c, err := Load(s, env)
+	c, err := Load(ctx, s, env)
 	if err != nil {
 		return err
 	}
@@ -828,8 +829,8 @@ func Status(ctx context.Context, s *Spec, env Env) error {
 // precheck a short PATH, which a trial showed to hold gh and git and not orca. The folders are those of the
 // setting <bot>.precheckPath, with a leading ~ as the home folder, or else the ones that the state records. A
 // missing state gives none.
-func PrecheckPath(s *Spec, env Env) []string {
-	if set, err := Settings(s, env); err == nil {
+func PrecheckPath(ctx context.Context, s *Spec, env Env) []string {
+	if set, err := Settings(ctx, s, env); err == nil {
 		if folders, has, err := set.List(s.key("precheckPath")); err == nil && has && len(folders) > 0 {
 			// PATH takes no ~: a program is looked for in the folder as it is written.
 			expanded := make([]string, len(folders))
@@ -855,8 +856,8 @@ func PrecheckPath(s *Spec, env Env) []string {
 // ExtendPath adds, after the folders of this process's PATH, the folders where a precheck finds the programs
 // that it calls. The process's PATH is set to the longer list, so that each program that the check starts has
 // it too. With no folder to add, PATH stays as it is.
-func ExtendPath(s *Spec, env Env) {
-	folders := PrecheckPath(s, env)
+func ExtendPath(ctx context.Context, s *Spec, env Env) {
+	folders := PrecheckPath(ctx, s, env)
 	if len(folders) == 0 {
 		return
 	}
@@ -872,27 +873,55 @@ func ExtendPath(s *Spec, env Env) {
 	}
 }
 
+// budget is the time that a precheck gives itself of the seconds that Orca gives it: a quarter less, and at least
+// a second less, so that it runs out before Orca's limit does.
+func budget(seconds int) time.Duration {
+	limit := time.Duration(seconds) * time.Second
+	limit -= max(limit/4, time.Second)
+	return max(limit, 500*time.Millisecond)
+}
+
+// fileSeconds is the setting <bot>.precheckSeconds as the settings file gives it, or else its built-in value. It
+// asks no other program, so it is there before the bot's defaults are read.
+func fileSeconds(s *Spec, env Env) int {
+	if set, err := settings.Load(env.Settings, s.Keys()); err == nil {
+		if n, err := set.Int(s.key("precheckSeconds")); err == nil {
+			return n
+		}
+	}
+	key, _ := s.Keys().Find(s.key("precheckSeconds"))
+	n, _ := key.Default.(int)
+	return n
+}
+
 // RunPrecheck is the precheck of one kind of the bot's automations. It reports whether the run goes ahead. No
 // fault may skip a run: a fault is printed on Err, and the run goes ahead to meet it where a person reads it.
+//
+// Orca stops a precheck at its limit, the setting <bot>.precheckSeconds, and a stopped precheck skips the run. So
+// the whole precheck counts from its start: the reading of the bot's defaults, which can ask another program,
+// and then the bot's check. That reading has the time that the file's value, or the built-in one, allows, and
+// the check has what is left of the time that the value which was read allows. A precheck that runs out lets
+// the run go ahead.
 func RunPrecheck(ctx context.Context, s *Spec, env Env, kind string) (due bool) {
+	start := time.Now()
 	fault := func(err error) bool {
 		if env.Err != nil {
 			_, _ = fmt.Fprintf(env.Err, "error: %s\n", err)
 		}
 		return true
 	}
-	ExtendPath(s, env)
-	c, err := Load(s, env)
+	read, cancelRead := context.WithDeadline(ctx, start.Add(budget(fileSeconds(s, env))))
+	defer cancelRead()
+	ExtendPath(read, s, env)
+	c, err := Load(read, s, env)
 	if err != nil {
 		return fault(err)
 	}
-	// Orca stops a precheck at its limit, and a stopped precheck skips the run. So the bot's check gets a
-	// quarter less, and at least a second less, and a check that runs out lets the run go ahead.
-	limit := time.Duration(c.PrecheckSeconds) * time.Second
-	limit -= max(limit/4, time.Second)
-	limit = max(limit, 500*time.Millisecond)
-	ctx, cancel := context.WithTimeout(ctx, limit)
+	deadline := start.Add(budget(c.PrecheckSeconds))
+	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
+	// A limit of nothing would be the runner's own default. The context has run out by then all the same.
+	limit := max(time.Until(deadline), time.Millisecond)
 	due, err = s.Precheck(ctx, Precheck{
 		Kind: kind, Env: env, Config: c, Limit: limit,
 		Stale: func(ctx context.Context) (bool, error) { return Stale(ctx, s, env) },

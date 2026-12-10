@@ -148,8 +148,8 @@ setup says how to make the bot in Orca. Each text holds the settings' values and
 				}
 				return nil
 			},
-			RunE: run(func(_ *cobra.Command, args []string) error {
-				text, err := bot.Print(s, deps.botEnv(), args[0])
+			RunE: run(func(cmd *cobra.Command, args []string) error {
+				text, err := bot.Print(cmd.Context(), s, deps.botEnv(), args[0])
 				if err != nil {
 					return botError(err)
 				}
