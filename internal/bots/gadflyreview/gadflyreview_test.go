@@ -1,0 +1,372 @@
+package gadflyreview
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/secondshift-labs/orca-bots/internal/bot"
+	"github.com/secondshift-labs/orca-bots/internal/settings"
+	"github.com/secondshift-labs/orca-bots/internal/testutil/standin"
+)
+
+// What is this bot's own, beside the engine: its prechecks, which call gadfly, the one-time adoption of what
+// `gadfly bot` recorded, the defaults that gadfly's flavor gives, and its rows of doctor.
+
+// gadflySettings is what `gadfly settings --format json` prints, for the bot's keys that a test names. Each key
+// maps to its value and its source.
+func gadflySettings(t *testing.T, values map[string][2]any) string {
+	t.Helper()
+	out := map[string]map[string]any{}
+	for key, v := range values {
+		out[key] = map[string]any{"value": v[0], "source": v[1]}
+	}
+	b, err := json.Marshal(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b) + "\n"
+}
+
+// gadflyAnswers replaces the stand-in gadfly's answer to `settings --format json`.
+func (m *machine) gadflyAnswers(t *testing.T, values map[string][2]any, more ...standin.Answer) {
+	t.Helper()
+	m.d = standin.New(t)
+	m.d.Add("gadfly", append(more, standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: gadflySettings(t, values)})...)
+}
+
+// precheck runs the bot's precheck of a kind, with what it says on stderr.
+func (m *machine) precheck(kind string) (due bool, stderr string) {
+	var errs bytes.Buffer
+	m.env.Err = &errs
+	due = bot.RunPrecheck(context.Background(), spec, m.env, kind)
+	return due, errs.String()
+}
+
+func TestTheSweepsPrecheckIsGadflysSweepCheck(t *testing.T) {
+	for name, c := range map[string]struct {
+		answer standin.Answer
+		due    bool
+		stderr string
+	}{
+		"a sweep with work":      {standin.Answer{Stdout: "3 pull requests to review\n"}, true, ""},
+		"a sweep with nothing":   {standin.Answer{Stdout: "nothing to review\n", Status: 1}, false, ""},
+		"a check that faults":    {standin.Answer{Stderr: "error: gh is not logged in\n", Status: 3}, true, "error: gh is not logged in\nerror: `gadfly sweep --check` exited with status 3\n"},
+		"a check that is killed": {standin.Answer{Status: 137}, true, "error: `gadfly sweep --check` exited with status 137\n"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMachine(t)
+			c.answer.When = []string{"sweep", "--check"}
+			m.d.Add("gadfly", c.answer)
+			due, stderr := m.precheck(Sweep)
+			if due != c.due || stderr != c.stderr {
+				t.Errorf("due %v, stderr %q; want %v, %q", due, stderr, c.due, c.stderr)
+			}
+			// What gadfly printed on stdout reaches the run's output, where Orca keeps it.
+			if want := c.answer.Stdout; m.out.String() != want {
+				t.Errorf("stdout = %q, want gadfly's %q", m.out, want)
+			}
+			// No call to Orca: the sweep's precheck is gadfly's alone.
+			if calls := m.calls(); len(calls) != 0 {
+				t.Errorf("the precheck called orca: %q", calls)
+			}
+		})
+	}
+}
+
+func TestAPrecheckThatRunsOutOfTimeLetsTheRunGoAhead(t *testing.T) {
+	// Orca stops a precheck at the setting's limit, and a stopped precheck skips the run. The bot's check
+	// gets less time than that, so it is the one that is stopped, and the run goes ahead.
+	m := newMachine(t)
+	m.settings(`{"gadfly-review": {"precheckSeconds": 1}}`)
+	m.d.Add("gadfly", standin.Answer{When: []string{"sweep", "--check"}, Run: "sleep 5"})
+	start := time.Now()
+	due, stderr := m.precheck(Sweep)
+	if took := time.Since(start); took > 900*time.Millisecond {
+		t.Errorf("the precheck took %v, past the second that Orca gives it", took)
+	}
+	if !due || !strings.HasPrefix(stderr, "error: ") {
+		t.Errorf("due %v, stderr %q; want a run that goes ahead, and the error", due, stderr)
+	}
+}
+
+func TestTheDailyPrecheckRunsForAReleaseAnAutomationOrGadfly(t *testing.T) {
+	current := automation("auto-1", "gadfly review sweep", "bot-1", sweepPrompt, sweepCheck, true) + "," +
+		automation("auto-2", "gadfly daily update", "bot-1", dailyPrompt, dailyCheck, true)
+	// A release of orca-bots is there to install: the run goes ahead, and nothing else is asked.
+	m := newMachine(t)
+	m.env.UpdateDue = func(context.Context) (bool, error) { return true, nil }
+	if due, stderr := m.precheck(Daily); !due || stderr != "" {
+		t.Errorf("with a release to install: due %v, stderr %q", due, stderr)
+	}
+	// gadfly is asked for the flavor's defaults of the settings, which hold the precheck's time, and for no
+	// check of its own.
+	for _, call := range m.d.Calls("gadfly") {
+		if strings.Join(call, " ") != "settings --format json" {
+			t.Errorf("with a release to install, gadfly was asked %q", call)
+		}
+	}
+	if len(m.calls()) != 0 {
+		t.Errorf("with a release to install, orca was asked %q", m.calls())
+	}
+
+	// An automation of the bot differs from what this orca-bots writes: the run's update rewrites it.
+	m = newMachine(t)
+	m.env.UpdateDue = func(context.Context) (bool, error) { return false, nil }
+	m.orca(theBot, "", automation("auto-1", "gadfly review sweep", "bot-1", "Run `/old/place/gadfly bot print sweep` and follow what it prints.", "/old/place/gadfly sweep --check", true))
+	if due, _ := m.precheck(Daily); !due {
+		t.Error("with an automation that differs, the run was skipped")
+	}
+	for _, call := range m.d.Calls("gadfly") {
+		if call[0] == "update" {
+			t.Errorf("gadfly was asked %q after the automation said that the run is due", call)
+		}
+	}
+
+	// Neither: gadfly's own check decides.
+	for status, want := range map[int]bool{0: true, 1: false, 3: true} {
+		m = newMachine(t)
+		m.orca(theBot, "", current)
+		m.d.Add("gadfly", standin.Answer{When: []string{"update", "--check"}, Status: status})
+		if due, _ := m.precheck(Daily); due != want {
+			t.Errorf("gadfly update --check exited %d: due %v, want %v", status, due, want)
+		}
+	}
+
+	// A question that fails is a run that goes ahead, with the error said.
+	m = newMachine(t)
+	m.env.UpdateDue = func(context.Context) (bool, error) { return false, os.ErrDeadlineExceeded }
+	if due, stderr := m.precheck(Daily); !due || !strings.HasPrefix(stderr, "error: ") {
+		t.Errorf("a question that fails: due %v, stderr %q", due, stderr)
+	}
+}
+
+// gadflyBotJSON writes gadfly's record of the bot, as `gadfly bot setup` left it.
+func (m *machine) gadflyBotJSON(text string) string {
+	m.t.Helper()
+	path := gadflyState(m.env.Settings)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		m.t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+		m.t.Fatal(err)
+	}
+	return path
+}
+
+func TestTheFirstUpdateTakesOverWhatGadflyBotRecorded(t *testing.T) {
+	m := newMachine(t)
+	record := m.gadflyBotJSON(`{"version":1,"bot":"Review Bot","automations":{"sweep":"auto-1","daily":"auto-2"},"tools":{"orca":"/Applications/Orca/bin"}}`)
+	// The owner named the bot and moved the sweep's schedule in gadfly's file and a variable, and a flavor
+	// names the daily automation. Only the owner's own values are copied.
+	m.gadflyAnswers(t, map[string][2]any{
+		"bot.name":          {"Review Bot", "file"},
+		"bot.sweepSchedule": {"0 * * * 1-5", "variable"},
+		"bot.dailyName":     {"the flavor's update", "flavor acme"},
+		"bot.project":       {"code-reviews", "built-in"},
+		"bot.precheckPath":  {nil, "built-in"},
+	})
+	// Orca has the automations under the names that gadfly gave them, with gadfly's prompts.
+	m.orca(`{"id":"bot-1","name":"Review Bot","paused":false}`, "",
+		automation("auto-1", "Hourly reviews", "bot-1", "Run `/opt/gadfly/bin/gadfly bot print sweep` and follow what it prints.", "/opt/gadfly/bin/gadfly sweep --check", true)+","+
+			automation("auto-2", "the flavor's update", "bot-1", "Run `/opt/gadfly/bin/gadfly bot print daily` and follow what it prints.", "/opt/gadfly/bin/gadfly update --check", true))
+	done, err := Update(context.Background(), m.env)
+	if err != nil || done.Edited != 2 {
+		t.Fatalf("done %+v, err %v, stdout:\n%s", done, err, m.out)
+	}
+	out := m.out.String()
+	for _, want := range []string{
+		"copied gadfly's settings of the bot into orca-bots: gadfly-review.name, gadfly-review.sweepSchedule\n",
+		"took over gadfly's record of the bot from " + record + "\n",
+		// The sweep was renamed in Orca, and is found by the id that gadfly recorded.
+		"updated the automation Hourly reviews\n  its prompt was: Run `/opt/gadfly/bin/gadfly bot print sweep` and follow what it prints.\n  its precheck was: /opt/gadfly/bin/gadfly sweep --check\n",
+		"updated the automation the flavor's update\n",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout lacks %q:\n%s", want, out)
+		}
+	}
+	// orca-bots' own file holds the owner's values, and no flavor's, which stays a default.
+	b, err := os.ReadFile(settings.FilePath(m.env.Settings))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]map[string]any
+	if err := json.Unmarshal(b, &file); err != nil || !reflect.DeepEqual(file["gadfly-review"], map[string]any{"name": "Review Bot", "sweepSchedule": "0 * * * 1-5"}) {
+		t.Errorf("the settings file = %s, %v", b, err)
+	}
+	c, err := bot.Load(spec, m.env)
+	if err != nil || c.Name != "Review Bot" || c.Names[Daily] != "the flavor's update" || c.Schedules[Sweep] != "0 * * * 1-5" {
+		t.Errorf("the settings = %+v, %v", c, err)
+	}
+	// The record is orca-bots' now, with the ids that gadfly recorded.
+	if st := m.state(); st.Bot != "Review Bot" || !reflect.DeepEqual(st.Automations, map[string]string{Sweep: "auto-1", Daily: "auto-2"}) {
+		t.Errorf("the state = %+v", st)
+	}
+	// gadfly's record is left as it was: gadfly is not changed by orca-bots.
+	if b, err := os.ReadFile(record); err != nil || !strings.Contains(string(b), `"Review Bot"`) {
+		t.Errorf("gadfly's record = %s, %v", b, err)
+	}
+
+	// The second update takes over nothing: orca-bots has its own record.
+	m.out.Reset()
+	if _, err := Update(context.Background(), m.env); err != nil || strings.Contains(m.out.String(), "took over") || strings.Contains(m.out.String(), "copied") {
+		t.Errorf("a second update: err %v, stdout %q", err, m.out)
+	}
+}
+
+func TestAMachineWithNoGadflyBotTakesOverNothing(t *testing.T) {
+	m := newMachine(t)
+	m.orca(theBot, "", "")
+	if done, err := Update(context.Background(), m.env); err != nil || strings.Contains(m.out.String(), "took over") || !strings.HasPrefix(done.Nothing, "the bot ") {
+		t.Errorf("done %+v, err %v, stdout %q", done, err, m.out)
+	}
+	// gadfly was asked for the flavor's defaults, and for nothing to copy.
+	for _, call := range m.d.Calls("gadfly") {
+		if strings.Join(call, " ") != "settings --format json" {
+			t.Errorf("gadfly was asked %q", call)
+		}
+	}
+
+	// A record that cannot be read brings nothing, and the automations are found by their names.
+	m = newMachine(t)
+	m.gadflyBotJSON("not json")
+	m.orca(theBot, "", automation("auto-1", "gadfly review sweep", "bot-1", sweepPrompt, sweepCheck, true))
+	if _, err := Update(context.Background(), m.env); err != nil || !strings.Contains(m.out.String(), "cannot be read, so orca-bots finds the automations by their names") {
+		t.Errorf("an unreadable record: err %v, stdout %q", err, m.out)
+	}
+}
+
+func TestAFlavorsDefaultsAreBelowTheFileAndAboveTheBuiltInValues(t *testing.T) {
+	m := newMachine(t)
+	m.gadflyAnswers(t, map[string][2]any{
+		"bot.name":       {"Flavor Bot", "flavor acme"},
+		"bot.statusRuns": {20, "flavor acme"},
+		// gadfly's own file is no flavor: the adoption copied it once, and it is no default here.
+		"bot.sweepName": {"gadfly's file", "file"},
+	})
+	m.settings(`{"gadfly-review": {"statusRuns": 30}}`)
+	s, err := bot.Settings(spec, m.env)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key, want := range map[string]settings.Value{
+		"gadfly-review.name":       {Path: "gadfly-review.name", V: "Flavor Bot", Source: "flavor acme"},
+		"gadfly-review.statusRuns": {Path: "gadfly-review.statusRuns", V: 30, Source: "file"},
+		"gadfly-review.sweepName":  {Path: "gadfly-review.sweepName", V: "gadfly review sweep", Source: "built-in"},
+	} {
+		if got, err := s.Resolve(key); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %+v, %v; want %+v", key, got, err, want)
+		}
+	}
+	// Each command reads the settings more than once. gadfly is asked once.
+	for range 3 {
+		if _, err := bot.Load(spec, m.env); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls := m.d.Calls("gadfly"); len(calls) != 1 {
+		t.Errorf("gadfly was asked %d times: %q", len(calls), calls)
+	}
+
+	// A flavor's value that a key does not take is an error that names the flavor.
+	m = newMachine(t)
+	m.gadflyAnswers(t, map[string][2]any{"bot.precheckSeconds": {900, "flavor acme"}})
+	if _, err := bot.Load(spec, m.env); err == nil || err.Error() != "the setting gadfly-review.precheckSeconds in the flavor acme must be from 1 to 600" {
+		t.Errorf("a flavor's value out of range: %v", err)
+	}
+
+	// With no gadfly, the built-in values hold.
+	m = newMachine(t)
+	m.d = standin.Only(t)
+	if c, err := bot.Load(spec, m.env); err != nil || c.Name != "Gadfly Reviewer" || c.StatusRuns != 50 {
+		t.Errorf("no gadfly: %+v, %v", c, err)
+	}
+}
+
+// A gadfly whose flavor cannot be read stops the bot's commands, as it stopped `gadfly bot`'s: the built-in values
+// in its place would have an update write them over the ones that the flavor sets.
+func TestAFlavorThatCannotBeReadStopsTheBotsCommands(t *testing.T) {
+	for name, answer := range map[string]standin.Answer{
+		"exited with status 3: error: the flavor acme is not there": {Stderr: "error: the flavor acme is not there\nfix: gadfly settings unset flavor\n", Status: 3},
+		"printed no JSON object: ":                                  {Stdout: "not json\n"},
+	} {
+		// The stand-ins are the whole of PATH: an Orca that is asked records the call, and no real one is reached.
+		m := newMachine(t)
+		m.d = standin.Only(t)
+		m.d.Add("gadfly", answer)
+		m.d.Add("orca", standin.Answer{Stdout: ok(`{"bots":[]}`)})
+		_, err := bot.Load(spec, m.env)
+		refusal := refusalOf(t, err)
+		if !strings.HasPrefix(refusal.Msg, "gadfly's flavor gives this bot's defaults, and cannot be read: `gadfly settings --format json` "+name) ||
+			refusal.Fix != "run `gadfly flavor check`, which says what is wrong" {
+			t.Errorf("%s: %q, fix %q", name, refusal.Msg, refusal.Fix)
+		}
+		// The update changes nothing, and says why. Orca is not asked.
+		if _, err := Update(context.Background(), m.env); err == nil || len(m.d.Calls("orca")) != 0 {
+			t.Errorf("%s: the update: %v, orca %q", name, err, m.d.Calls("orca"))
+		}
+		// A precheck lets the run go ahead, after the error's line.
+		if !bot.RunPrecheck(context.Background(), spec, m.env, Sweep) {
+			t.Errorf("%s: the precheck skipped the run", name)
+		}
+	}
+}
+
+func TestDoctorAsksGadflyWhatTheSweepNeeds(t *testing.T) {
+	m := newMachine(t)
+	m.d.Add("gadfly",
+		standin.Answer{When: []string{"--version"}, Stdout: "gadfly 4.0.3\n"},
+		standin.Answer{When: []string{"doctor", "--for", "gadfly-review-batch"}, Stdout: "ok    gh    gh is on PATH\n"},
+	)
+	rows := doctor(context.Background(), m.env)
+	want := []bot.Row{
+		{ID: "gadfly", Summary: "gadfly is on PATH and runs", OK: true, Detail: "gadfly 4.0.3"},
+		{ID: "gadfly-doctor", Summary: "gadfly has what the sweep of gadfly-review-batch needs", OK: true},
+	}
+	if !reflect.DeepEqual(rows, want) {
+		t.Errorf("rows = %+v, want %+v", rows, want)
+	}
+
+	// gadfly's own gaps are named in the row's error.
+	m = newMachine(t)
+	m.d.Add("gadfly",
+		standin.Answer{When: []string{"--version"}, Stdout: "gadfly 4.0.3\n"},
+		standin.Answer{When: []string{"doctor"}, Stdout: "ok    gh      gh is on PATH\ngap   orgs    the queue's organizations are set\nerror: no organization\nfix: gadfly settings set orgs <org>\n", Status: 1},
+	)
+	rows = doctor(context.Background(), m.env)
+	if len(rows) != 2 || rows[1].OK || rows[1].Error != "`gadfly doctor --for gadfly-review-batch` found what the sweep lacks: orgs    the queue's organizations are set" {
+		t.Errorf("rows = %+v", rows)
+	}
+
+	// With no gadfly, the one row says how to install it.
+	m = newMachine(t)
+	m.d = standin.Only(t)
+	rows = doctor(context.Background(), m.env)
+	if len(rows) != 1 || rows[0].OK || rows[0].Fix != gadflyInstall {
+		t.Errorf("rows = %+v", rows)
+	}
+}
+
+func TestTheSpecIsWhole(t *testing.T) {
+	if err := spec.Check(); err != nil {
+		t.Fatal(err)
+	}
+	// The steps that the daily automation follows update both programs, and the second even when the first
+	// fails: orca-bots' update is what brings the automations to its wording.
+	m := newMachine(t)
+	text, err := Print(m.env, Daily)
+	if err != nil || !strings.Contains(text, "Run the second one even when the first one fails.") || !strings.Contains(text, "`"+binary+" update`") {
+		t.Errorf("the daily steps: %v\n%s", err, text)
+	}
+	// The bot's skill is named after it.
+	if !strings.HasPrefix(spec.Guide, "---\nname: orca-bots-"+ID+"\n") {
+		t.Errorf("the guide starts %q", spec.Guide[:min(len(spec.Guide), 60)])
+	}
+}
