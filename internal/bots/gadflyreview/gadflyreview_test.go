@@ -303,6 +303,35 @@ func TestTheFirstSetupOrUpdateWaitsUntilGadflyLetsTheBotGo(t *testing.T) {
 	}
 }
 
+// The state that the takeover writes marks it as done. A takeover whose settings could not be copied is not
+// done: it stops the command, and the next setup or update tries it again, so that a name that the owner gave the
+// bot in gadfly's file is not lost.
+func TestATakeoverThatCannotCopyTheSettingsIsTriedAgain(t *testing.T) {
+	m := newMachine(t)
+	m.gadflyBotJSON(`{"version":1,"bot":"Review Bot","automations":{"sweep":"auto-1"},"tools":{}}`)
+	m.d = standin.New(t)
+	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stderr: "error: the flavor acme is not there\n", Status: 3}, movedStub)
+	m.orca(`{"id":"bot-1","name":"Review Bot","paused":false}`, "", "")
+	if _, err := Update(context.Background(), m.env); err == nil || strings.Contains(m.out.String(), "took over") {
+		t.Errorf("the first update: err %v, stdout %q", err, m.out)
+	}
+	if _, found, _ := ReadState(m.env.Settings); found {
+		t.Error("a takeover that copied no settings was marked as done")
+	}
+
+	// gadfly's settings are mended. The next update, a new process that asks gadfly again, takes the bot over.
+	asked.Delete(settings.FilePath(m.env.Settings))
+	m.gadflyAnswers(t, map[string][2]any{"bot.name": {"Review Bot", "file"}})
+	m.orca(`{"id":"bot-1","name":"Review Bot","paused":false}`, "", "")
+	m.out.Reset()
+	if _, err := Update(context.Background(), m.env); err != nil || !strings.Contains(m.out.String(), "copied gadfly's settings of the bot into orca-bots: gadfly-review.name\n") {
+		t.Errorf("the second update: err %v, stdout %q", err, m.out)
+	}
+	if c, err := bot.Load(context.Background(), spec, m.env); err != nil || c.Name != "Review Bot" {
+		t.Errorf("the settings after the takeover: %+v, %v", c, err)
+	}
+}
+
 func TestAMachineWithNoGadflyBotTakesOverNothing(t *testing.T) {
 	m := newMachine(t)
 	m.orca(theBot, "", "")

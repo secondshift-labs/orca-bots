@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/secondshift-labs/orca-bots/internal/bot"
 	"github.com/secondshift-labs/orca-bots/internal/proc"
@@ -57,10 +56,14 @@ func adopt(ctx context.Context, env bot.Env) error {
 	if st.Tools == nil {
 		st.Tools = map[string]string{}
 	}
-	// The settings first: a setting that cannot be copied is said, and stops nothing.
-	if wrote, err := copySettings(ctx, env); err != nil {
-		say(env, "gadfly's settings of the bot were not copied (%v); set any that you changed with `orca-bots settings set gadfly-review.<name>`\n", err)
-	} else if len(wrote) > 0 {
+	// The settings first, and the record after them. The record marks the takeover as done, so settings that
+	// could not be copied stop the command, and the next setup or update tries the takeover again. A copy
+	// that runs twice writes nothing twice: it fills only the keys that orca-bots' file lacks.
+	wrote, err := copySettings(ctx, env)
+	if err != nil {
+		return err
+	}
+	if len(wrote) > 0 {
 		say(env, "copied gadfly's settings of the bot into orca-bots: %s\n", strings.Join(wrote, ", "))
 	}
 	if err := bot.WriteState(Spec(), env.Settings, st); err != nil {
@@ -101,25 +104,19 @@ func letGo(ctx context.Context, env bot.Env) error {
 }
 
 // copySettings asks gadfly for its settings of the bot, and writes each that its owner set, in gadfly's settings
-// file or a variable, into orca-bots' settings file, where that file does not set it yet.
+// file or a variable, into orca-bots' settings file, where that file does not set it yet. A machine with no gadfly
+// has nothing to copy. A gadfly whose settings cannot be read is an error.
 func copySettings(ctx context.Context, env bot.Env) ([]string, error) {
-	res, err := env.Run.Capture(ctx, proc.Cmd{Name: gadflyPath(env), Args: []string{"settings", "--format", "json"}, Limit: time.Minute})
-	if err != nil {
-		return nil, err
-	}
-	if res.Status != 0 {
-		return nil, fmt.Errorf("`gadfly settings --format json` exited with status %d: %s", res.Status, firstLine(string(res.Stderr)))
-	}
-	var answer map[string]struct {
-		Value  any    `json:"value"`
-		Source string `json:"source"`
-	}
-	if err := json.Unmarshal(res.Stdout, &answer); err != nil {
-		return nil, errors.New("`gadfly settings --format json` printed no JSON")
+	answer := askGadfly(ctx, env)
+	switch {
+	case answer.missing:
+		return nil, nil
+	case answer.err != nil:
+		return nil, answer.err
 	}
 	values := map[string]any{}
 	for _, name := range carried {
-		v, there := answer["bot."+name]
+		v, there := answer.rows["bot."+name]
 		// A flavor's value is not copied: it stays the flavor's, below orca-bots' own file, and follows the
 		// flavor when it changes.
 		if !there || v.Source == "built-in" || strings.HasPrefix(v.Source, "flavor ") || v.Value == nil {

@@ -76,6 +76,7 @@ Then the first setup or update looks for gadfly's record of the bot, `bot.json` 
 - It copies the ids of the two automations and the folders of the tools into its own record, `gadfly-review.json` in orca-bots' state folder.
 - It copies each `bot.*` setting that the owner set in gadfly's settings file or in a variable into orca-bots' file under `gadfly-review.`, where orca-bots' file does not set it yet. A flavor's value is not copied: it stays a default, and follows the flavor.
 - It leaves gadfly's record and gadfly's settings as they were.
+- It copies the settings before it writes its own record, which marks the takeover as done. When `gadfly settings` cannot be read, the command stops with that error and writes no record, and the next `setup` or `update` takes the bot over again.
 
 Then it finds each automation by its name, or by the recorded id for as long as its prompt is still gadfly's sentence or orca-bots'. `update` rewrites gadfly's prompts and prechecks to orca-bots'. An automation that its owner renamed and gave a prompt of their own is the owner's, and is left alone.
 
