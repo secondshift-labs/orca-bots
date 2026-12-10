@@ -22,7 +22,7 @@ mise exec -- lefthook install
 - `internal/orca/` calls the `orca` command, and `internal/orca/schema.go` lists every command and flag that orca-bots calls, which `orca-bots doctor` checks against Orca's own list.
 - `internal/settings/` holds the settings: the table of keys, the file, the precedence and the checks. The update's keys are in `keys.go`. Each bot's keys come from its spec.
 - `internal/update/` holds `orca-bots update` and the update in the background: the release, the checks of the archive, the install, and the plugin in each harness. `internal/harness/` installs the plugin in Claude Code, Codex and Pi.
-- `internal/proc/` starts every other program. `internal/testutil/standin/` makes the stand-in programs that the tests run in place of `orca`, `gadfly`, `gh`, `git` and the harnesses.
+- `internal/proc/` starts every other program. `internal/testutil/standin/` makes the stand-in programs that the tests run in place of `orca`, `gadfly`, `gh` and the harnesses. It never stands in for `git`: a test that needs git runs the real one in a temporary repository.
 - `skill-guides/` holds the guides of the core skills, one file for each, and `guides.go` at the root embeds them, because Go embeds a file only from a Go file's own folder or from below it. A bot's guide is `orca-bots-<id>.md` in the bot's own package, which embeds it. The guide's frontmatter is what a harness reads about the skill, and its body is what `orca-bots skills get <name>` prints. `internal/skills/` serves them.
 - `skills/` holds what a harness loads. `skills/<name>/SKILL.md` is a stub that tells the agent to run `orca-bots skills get <name>`. `scripts/skill_stubs.py --write` writes each stub from the skill's guide and from `skill-stubs/stub.md`, the one text of every stub. You MUST NOT edit a `SKILL.md`.
 - `.claude-plugin/`, `.codex-plugin/`, `.agents/plugins/`, and `package.json` are the plugin's manifests for Claude Code, Codex, and Pi.
@@ -31,6 +31,14 @@ mise exec -- lefthook install
 - `docs/` holds the user guides that the README links to, plus `releasing.md` and `gadfly-migration.md`.
 
 The reference for the commands is the guide of the skill `orca-bots-cli`, `skill-guides/orca-bots-cli.md`. A change to a command changes that guide in the same commit. A change to what a bot does changes that bot's guide in the same commit.
+
+### Contract files
+
+Each folder that holds code has an `EGM.md`, its contract in the Elephant-and-Goldfish Model: what the folder exposes, the invariants that a change MUST keep, and its side effects, each line citing its source as `[file:symbol]`. The root's `EGM.md` is the index of them all, and `internal/EGM.md` the index of the Go packages and of the direction in which they depend. They are written for an agent that starts with no context, and they hold no rule that the code and the tests do not. No skill, no command and no test reads one.
+
+- A change to what a folder exposes, to an invariant or to a side effect changes that folder's `EGM.md` in the same commit. A new code folder gets one, and its parent's index links to it.
+- `/egm:egm-drift-report` on a contract file checks it against the code. `/egm:egm-bootstrap` with `target_filename=EGM.md` writes or corrects them across a tree, and keeps what a person wrote. `/egm:egm-brainstorm` starts a design from a draft spec's issue.
+- `skills/`, `skill-guides/`, `skill-stubs/`, `docs/` and `tests/` hold no code that a contract would cover, and have none. `skills/` MUST NOT get one: a harness loads every folder there as a skill.
 
 ## Making a change
 
@@ -43,7 +51,7 @@ CI runs `mise run check` on a pull request, the same check that the pre-commit h
 
 ### Draft specs
 
-A spec that is drafted but not scheduled belongs in an issue titled `Draft spec: <topic>` with the `spec` label. The **Draft spec** issue template sets both. When the work is picked up, assign the issue to yourself, write the design from the issue body, and put `Closes #<issue>` in the pull request body.
+A spec that is drafted but not scheduled belongs in an issue titled `Draft spec: <topic>` with the `spec` label. The **Draft spec** issue template sets both. When the work is picked up, assign the issue to yourself, write the design from the issue body (with EGM, give the body to `/egm:egm-brainstorm`), and put `Closes #<issue>` in the pull request body.
 
 ## Commit messages
 
