@@ -78,6 +78,7 @@ Then the first setup or update looks for gadfly's record of the bot, `bot.json` 
 - It copies each `bot.*` setting that the owner set in gadfly's settings file or in a variable into orca-bots' file under `gadfly-review.`, where orca-bots' file does not set it yet. A flavor's value is not copied: it stays a default, and follows the flavor.
 - It leaves gadfly's record and gadfly's settings as they were.
 - It copies the settings before it writes its own record, which marks the takeover as done. When `gadfly settings` cannot be read, the command stops with that error and writes no record, and the next `setup` or `update` takes the bot over again.
+- A record that cannot be read brings no automation's id, and the automations are found by their names. It still brings the owner's settings, which do not depend on it.
 
 Before the takeover, `status`, `print` and the prechecks read gadfly's record and the owner's settings in gadfly's file as the takeover will, and write nothing: they find the bot by the name that the owner set in gadfly's file, and an automation that the owner renamed by the id in gadfly's record. `orca-bots settings` shows such a value with the source `gadfly file` or `gadfly variable`, until the takeover copies it.
 

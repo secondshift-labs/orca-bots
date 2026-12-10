@@ -434,6 +434,30 @@ func TestStatusAndThePrecheckSeeGadflysRecordBeforeTheTakeover(t *testing.T) {
 	}
 }
 
+// The owner's settings of the bot do not depend on gadfly's record of it. A record that cannot be read brings no
+// automation's id, and still the settings that the owner set in gadfly's file count, before the takeover and after
+// it: without the bot's name, setup would look for the built-in one, and make a second bot or a second sweep.
+func TestAnUnreadableRecordStillBringsTheOwnersSettings(t *testing.T) {
+	m := newMachine(t)
+	m.gadflyBotJSON("not json")
+	m.gadflyAnswers(t, map[string][2]any{"bot.name": {"Review Bot", "file"}})
+	m.orca(`{"id":"bot-1","name":"Review Bot","paused":false}`, "", "")
+	// Before the takeover, a command that only reads finds the bot by the owner's name.
+	if c, err := bot.Load(context.Background(), spec, m.env); err != nil || c.Name != "Review Bot" {
+		t.Errorf("before the takeover: the name = %q, %v", c.Name, err)
+	}
+	if _, err := Update(context.Background(), m.env); err != nil {
+		t.Fatalf("update: %v, stdout %q", err, m.out)
+	}
+	out := m.out.String()
+	if !strings.Contains(out, "copied gadfly's settings of the bot into orca-bots: gadfly-review.name\n") || !strings.Contains(out, "cannot be read, so orca-bots finds the automations by their names") {
+		t.Errorf("stdout:\n%s", out)
+	}
+	if b, err := os.ReadFile(settings.FilePath(m.env.Settings)); err != nil || !strings.Contains(string(b), `"Review Bot"`) {
+		t.Errorf("the settings file = %s, %v", b, err)
+	}
+}
+
 // The state that the takeover writes marks it as done. A takeover whose settings could not be copied is not
 // done: it stops the command, and the next setup or update tries it again, so that a name that the owner gave the
 // bot in gadfly's file is not lost.
