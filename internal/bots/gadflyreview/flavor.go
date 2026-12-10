@@ -32,7 +32,8 @@ type row struct {
 }
 
 // asked keeps gadfly's answer for the length of the process, by the settings file that it was asked for: one
-// command reads the bot's settings more than once, and the takeover reads them too.
+// command reads the bot's settings more than once, and the takeover reads them too. A gadfly that was not found is
+// not kept: a precheck adds folders to its short PATH, and finds gadfly there after it looked once.
 var asked sync.Map
 
 // gadflyAnswer is gadfly's answer: the bot.* rows of `gadfly settings --format json`, or why they cannot be read.
@@ -68,7 +69,9 @@ func askGadfly(ctx context.Context, env bot.Env) gadflyAnswer {
 		return cached.(gadflyAnswer)
 	}
 	answer := readGadfly(ctx, env)
-	asked.Store(key, answer)
+	if !answer.missing {
+		asked.Store(key, answer)
+	}
 	return answer
 }
 
