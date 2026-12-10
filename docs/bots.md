@@ -8,7 +8,7 @@ orca-bots is made for many bots. A bot is one package under `internal/bots/` and
 
 - the commands `orca-bots <id> status`, `setup`, `update`, `print <kind|setup>` and `precheck <kind>`, and `image <file>` for a bot with an image;
 - the settings under `<id>.`: `<id>.name`, `<id>.precheckSeconds`, `<id>.precheckPath`, `<id>.statusRuns`, a name and a schedule for each automation, and `<id>.project` and `<id>.projectFolder` for a bot with a project;
-- each automation's prompt, the one sentence "Run `<path>/orca-bots <id> print <kind>` and follow what it prints", and its precheck, `<path>/orca-bots <id> precheck <kind>`;
+- each automation's prompt, the one sentence "Run `<path>/orca-bots <id> print <kind>` and follow what it prints", and its precheck, `<path>/orca-bots <id> precheck <kind> --seconds <N>`, where `N` is the time that Orca gives the precheck;
 - finding the bot and its automations in Orca, by name and then by the id on record;
 - the state file, `<id>.json` in orca-bots' state folder, with the ids of the automations and the folders of the programs that the prechecks call;
 - the step of `orca-bots update` that brings the bot's automations to the new wording;

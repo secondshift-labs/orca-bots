@@ -76,7 +76,7 @@ func TestASpecGivesItsKeysUnderItsID(t *testing.T) {
 func TestTheTextsHoldTheBinaryAsOneWord(t *testing.T) {
 	c := Config{Name: "Echo", Binary: "/Users/me/my tools/orca-bots", Names: map[string]string{}, Schedules: map[string]string{}}
 	prompt, check := c.Wanted(echo(), "hello")
-	if prompt != "Run `'/Users/me/my tools/orca-bots' echo print hello` and follow what it prints." || check != "'/Users/me/my tools/orca-bots' echo precheck hello" {
+	if prompt != "Run `'/Users/me/my tools/orca-bots' echo print hello` and follow what it prints." || check != "'/Users/me/my tools/orca-bots' echo precheck hello --seconds 0" {
 		t.Errorf("prompt %q, precheck %q", prompt, check)
 	}
 	if got := Unfilled("{{botName}} {{helloCheck}} {{nothing}}", echo(), Env{}, c); !reflect.DeepEqual(got, []string{"{{nothing}}"}) {

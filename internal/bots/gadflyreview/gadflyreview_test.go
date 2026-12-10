@@ -48,7 +48,7 @@ func (m *machine) gadflyAnswers(t *testing.T, values map[string][2]any, more ...
 func (m *machine) precheck(kind string) (due bool, stderr string) {
 	var errs bytes.Buffer
 	m.env.Err = &errs
-	due = bot.RunPrecheck(context.Background(), spec, m.env, kind)
+	due = bot.RunPrecheck(context.Background(), spec, m.env, kind, 0)
 	return due, errs.String()
 }
 
@@ -590,7 +590,7 @@ func TestAFlavorThatCannotBeReadStopsTheBotsCommands(t *testing.T) {
 			t.Errorf("%s: the update: %v, orca %q", name, err, m.d.Calls("orca"))
 		}
 		// A precheck lets the run go ahead, after the error's line.
-		if !bot.RunPrecheck(context.Background(), spec, m.env, Sweep) {
+		if !bot.RunPrecheck(context.Background(), spec, m.env, Sweep, 0) {
 			t.Errorf("%s: the precheck skipped the run", name)
 		}
 	}

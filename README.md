@@ -56,7 +56,7 @@ While the installed gadfly still has `gadfly bot`, `orca-bots gadfly-review setu
 | `orca-bots <bot> setup` | Finds the bot, makes its project and its automations, and leaves alone what is already there. |
 | `orca-bots <bot> update` | Rewrites an automation's prompt, precheck or precheck time limit that differs from what this orca-bots writes. |
 | `orca-bots <bot> print <kind\|setup>` | Prints the steps of one automation, or how to make the bot. The bot reads it at each run. |
-| `orca-bots <bot> precheck <kind>` | The check that Orca runs before each run. It exits 0 to run and 1 to skip. |
+| `orca-bots <bot> precheck <kind> [--seconds N]` | The check that Orca runs before each run. It exits 0 to run and 1 to skip. `--seconds` is Orca's time limit, which orca-bots writes beside it. |
 | `orca-bots <bot> image <file>` | Writes the bot's picture to a PNG, to choose in Orca's app. |
 | `orca-bots skills list\|get` | Prints the skills' guides, which the plugin's skills send an agent to. |
 
