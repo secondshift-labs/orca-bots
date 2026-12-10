@@ -31,7 +31,7 @@ A bot's package is `internal/bots/<name>/`, with a function `Spec() *bot.Spec`. 
 | `Precheck` | Whether a scheduled run of a kind goes ahead. | yes |
 | `Words` | More words for the texts, each as `{{name}}`. | no |
 | `Defaults` | Settings values below the file's and above the built-in ones, such as a gadfly flavor's. An error stops the bot's commands. | no |
-| `Adopts`, `Adopt` | Taking over what another program set up for the bot, once. | no |
+| `Adopts`, `Recorded`, `Adopt` | Taking over what another program set up for the bot, once. `Recorded` reads that program's record, which the commands that only read use until the takeover. | no |
 | `StepUses` | The Orca commands and flags that the steps tell the bot to run. | when the steps call Orca |
 | `Doctor` | The bot's own rows of `orca-bots doctor`, such as a program that it needs. | no |
 | `Guide` | The text of the bot's skill, `orca-bots-<id>.md` in the package, which the package embeds. | yes |

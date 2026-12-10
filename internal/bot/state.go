@@ -59,6 +59,19 @@ func ReadState(s *Spec, env settings.Env) (st State, found bool, err error) {
 	return st, true, nil
 }
 
+// readState is the state that the commands which only read use: the bot's state file, or, while there is none,
+// what another program recorded for the bot, which the first setup or update takes over. It writes nothing.
+func readState(s *Spec, env Env) (State, error) {
+	st, found, err := ReadState(s, env.Settings)
+	if err != nil || found || s.Recorded == nil {
+		return st, err
+	}
+	if other, there := s.Recorded(env); there {
+		return other, nil
+	}
+	return st, nil
+}
+
 // WriteState replaces the bot's state file through a temporary file, so that a reader never sees half a file.
 func WriteState(s *Spec, env settings.Env, st State) error {
 	path := StatePath(s, env)

@@ -604,7 +604,7 @@ func Stale(ctx context.Context, s *Spec, env Env) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	st, _, err := ReadState(s, env.Settings)
+	st, err := readState(s, env)
 	if err != nil {
 		return false, err
 	}
@@ -757,14 +757,15 @@ func shown(text string) string {
 // Status prints the bot and each of its automations: its schedule, whether it is on, whether its prompt and its
 // precheck are the ones that this binary writes, and how many of its last runs the precheck skipped. It names a
 // program that is no longer in the folder that the state records, and any other automation of the bot. It only
-// reads.
+// reads. Before another program's record of the bot is taken over, it reads that record as the state, and finds
+// the automations that the first setup or update will.
 func Status(ctx context.Context, s *Spec, env Env) error {
 	c, err := Load(ctx, s, env)
 	if err != nil {
 		return err
 	}
 	client := orca.Client{Run: env.Run}
-	st, _, err := ReadState(s, env.Settings)
+	st, err := readState(s, env)
 	if err != nil {
 		return err
 	}
@@ -827,8 +828,8 @@ func Status(ctx context.Context, s *Spec, env Env) error {
 
 // PrecheckPath returns the folders that a precheck adds after the folders of its own PATH. Orca gives a
 // precheck a short PATH, which a trial showed to hold gh and git and not orca. The folders are those of the
-// setting <bot>.precheckPath, with a leading ~ as the home folder, or else the ones that the state records. A
-// missing state gives none. The settings file's value is read first, and holds when the bot's defaults cannot be
+// setting <bot>.precheckPath, with a leading ~ as the home folder, or else the ones that the state records, or
+// that another program recorded before the takeover. A missing state gives none. The settings file's value is read first, and holds when the bot's defaults cannot be
 // read: no default is above the file.
 func PrecheckPath(ctx context.Context, s *Spec, env Env) []string {
 	from := func(set *settings.Settings) []string {
@@ -853,8 +854,8 @@ func PrecheckPath(ctx context.Context, s *Spec, env Env) []string {
 			return folders
 		}
 	}
-	st, found, err := ReadState(s, env.Settings)
-	if err != nil || !found {
+	st, err := readState(s, env)
+	if err != nil {
 		return nil
 	}
 	var folders []string

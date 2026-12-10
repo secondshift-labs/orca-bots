@@ -78,7 +78,9 @@ Then the first setup or update looks for gadfly's record of the bot, `bot.json` 
 - It leaves gadfly's record and gadfly's settings as they were.
 - It copies the settings before it writes its own record, which marks the takeover as done. When `gadfly settings` cannot be read, the command stops with that error and writes no record, and the next `setup` or `update` takes the bot over again.
 
-Then it finds each automation by its name, or by the recorded id for as long as its prompt is still gadfly's sentence or orca-bots'. `update` rewrites gadfly's prompts and prechecks to orca-bots'. An automation that its owner renamed and gave a prompt of their own is the owner's, and is left alone.
+Before the takeover, `status`, `print` and the prechecks read gadfly's record and the owner's settings in gadfly's file as the takeover will, and write nothing: they find the bot by the name that the owner set in gadfly's file, and an automation that the owner renamed by the id in gadfly's record. `orca-bots settings` shows such a value with the source `gadfly file` or `gadfly variable`, until the takeover copies it.
+
+After the takeover, orca-bots finds each automation by its name, or by the recorded id for as long as its prompt is still gadfly's sentence or orca-bots'. `update` rewrites gadfly's prompts and prechecks to orca-bots'. An automation that its owner renamed and gave a prompt of their own is the owner's, and is left alone.
 
 Once orca-bots has its record, it manages the bot. A gadfly that brought `gadfly bot` back, such as one that was put back to an older release, would again rewrite the automations at each `gadfly update`: keep gadfly at a release without it.
 

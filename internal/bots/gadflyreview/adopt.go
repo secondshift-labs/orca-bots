@@ -37,24 +37,16 @@ func adopt(ctx context.Context, env bot.Env) error {
 	if err := letGo(ctx, env); err != nil {
 		return err
 	}
-	b, err := os.ReadFile(gadflyState(env.Settings))
-	if errors.Is(err, fs.ErrNotExist) {
+	st, found, err := gadflyRecord(env.Settings)
+	switch {
+	case !found && err == nil:
 		return nil
-	}
-	if err != nil {
+	case !found:
 		return err
-	}
-	st := bot.NewState()
-	if err := json.Unmarshal(b, &st); err != nil {
+	case err != nil:
 		// A record that cannot be read brings nothing. The automations are still found by their names.
 		say(env, "gadfly's record of the bot, %s, cannot be read, so orca-bots finds the automations by their names: %v\n", gadflyState(env.Settings), err)
 		return nil
-	}
-	if st.Automations == nil {
-		st.Automations = map[string]string{}
-	}
-	if st.Tools == nil {
-		st.Tools = map[string]string{}
 	}
 	// The settings first, and the record after them. The record marks the takeover as done, so settings that
 	// could not be copied stop the command, and the next setup or update tries the takeover again. A copy
@@ -71,6 +63,43 @@ func adopt(ctx context.Context, env bot.Env) error {
 	}
 	say(env, "took over gadfly's record of the bot from %s\n", gadflyState(env.Settings))
 	return nil
+}
+
+// gadflyRecord reads gadfly's record of the bot. found is false when there is none, or when it cannot be read as
+// a file; err then says why, and is nil for no file at all. A file that is not one JSON object is found, with
+// its error.
+func gadflyRecord(env settings.Env) (st bot.State, found bool, err error) {
+	b, err := os.ReadFile(gadflyState(env))
+	if errors.Is(err, fs.ErrNotExist) {
+		return bot.State{}, false, nil
+	}
+	if err != nil {
+		return bot.State{}, false, err
+	}
+	st = bot.NewState()
+	if err := json.Unmarshal(b, &st); err != nil {
+		return bot.State{}, true, err
+	}
+	if st.Automations == nil {
+		st.Automations = map[string]string{}
+	}
+	if st.Tools == nil {
+		st.Tools = map[string]string{}
+	}
+	return st, true, nil
+}
+
+// recorded is gadfly's record of the bot, while orca-bots has none: the commands that only read use it before
+// the takeover. It writes nothing.
+func recorded(env bot.Env) (bot.State, bool) {
+	st, found, err := gadflyRecord(env.Settings)
+	return st, found && err == nil
+}
+
+// takenOver reports whether orca-bots has its own state for the bot, which the takeover writes.
+func takenOver(env bot.Env) bool {
+	_, found, err := bot.ReadState(Spec(), env.Settings)
+	return found || err != nil
 }
 
 // moved is what the stub of a gadfly that handed the bot to orca-bots prints, for each `gadfly bot` command.
