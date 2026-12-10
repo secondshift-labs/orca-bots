@@ -40,26 +40,25 @@ func adopt(ctx context.Context, env bot.Env) error {
 	if err := letGo(ctx, env); err != nil {
 		return err
 	}
-	st, found, err := gadflyRecord(env.Settings)
-	switch {
-	case !found && err == nil:
-		return nil
-	case !found:
-		return err
-	case err != nil:
-		// A record that cannot be read brings nothing. The automations are still found by their names.
-		say(env, "gadfly's record of the bot, %s, cannot be read, so orca-bots finds the automations by their names: %v\n", gadflyState(env.Settings), err)
+	if !hasRecord(env.Settings) {
 		return nil
 	}
 	// The settings first, and the record after them. The record marks the takeover as done, so settings that
 	// could not be copied stop the command, and the next setup or update tries the takeover again. A copy
-	// that runs twice writes nothing twice: it fills only the keys that orca-bots' file lacks.
+	// that runs twice writes nothing twice: it fills only the keys that orca-bots' file lacks. The settings do
+	// not depend on the record, so a record that cannot be read still brings them.
 	wrote, err := copySettings(ctx, env)
 	if err != nil {
 		return err
 	}
 	if len(wrote) > 0 {
 		say(env, "copied gadfly's settings of the bot into orca-bots: %s\n", strings.Join(wrote, ", "))
+	}
+	st, _, err := gadflyRecord(env.Settings)
+	if err != nil {
+		// A record that cannot be read brings no automation's id. The automations are still found by their names.
+		say(env, "gadfly's record of the bot, %s, cannot be read, so orca-bots finds the automations by their names: %v\n", gadflyState(env.Settings), err)
+		return nil
 	}
 	if err := bot.WriteState(Spec(), env.Settings, st); err != nil {
 		return err

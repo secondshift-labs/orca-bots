@@ -49,7 +49,7 @@ type gadflyAnswer struct {
 // bot`: the bot's commands would otherwise compare the automations with the built-in values, and an update would
 // write those over the ones that the flavor sets.
 //
-// Before the takeover, while gadfly's record of the bot is there and orca-bots has none, the values that the
+// Before the takeover, while gadfly's record of the bot is there, readable or not, and orca-bots has none, the values that the
 // owner set in gadfly's file or a variable count too, above the flavor's, with the source "gadfly file" or
 // "gadfly variable": the takeover copies them into orca-bots' file, where they count so. A command that only
 // reads then finds the bot by the name that the takeover will, and writes nothing.
@@ -58,8 +58,8 @@ func flavorDefaults(ctx context.Context, env bot.Env) (settings.Defaults, error)
 	if answer.err != nil {
 		return nil, answer.err
 	}
-	_, owners := recorded(env)
-	owners = owners && !takenOver(env)
+	// The settings do not depend on gadfly's record: one that cannot be read still says that gadfly had the bot.
+	owners := hasRecord(env.Settings) && !takenOver(env)
 	return func(path string) (any, string, bool) {
 		name, ours := strings.CutPrefix(path, ID+".")
 		v, there := answer.rows["bot."+name]
