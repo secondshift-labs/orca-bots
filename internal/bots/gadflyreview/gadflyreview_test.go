@@ -257,18 +257,18 @@ func TestTheFirstSetupOrUpdateWaitsUntilGadflyLetsTheBotGo(t *testing.T) {
 		refused string
 	}{
 		"a gadfly that still has gadfly bot": {standin.Answer{Stdout: "Start one Orca worker in the project code-reviews.\n"},
-			"gadfly still manages this bot with `gadfly bot`, and its update would rewrite what orca-bots writes; update gadfly first"},
+			"gadfly 4 still has `gadfly bot`, whose `gadfly update` would rewrite this bot's automations back to gadfly's wording; update gadfly first"},
 		"a gadfly that cannot say": {standin.Answer{Stderr: "error: the flavor acme is not there\n", Status: 3},
-			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 3: error: the flavor acme is not there; update gadfly first"},
+			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 3: error: the flavor acme is not there"},
 		// gadfly's own words for a command that it does not have, with its usage status: gadfly let the bot go.
 		"a gadfly with no bot command": {standin.Answer{Stderr: "error: unknown command \"bot\" for \"gadfly\"\n", Status: 2}, ""},
 		// Each answer below is no such sign, and refuses.
 		"a gadfly 4 that names orca-bots": {standin.Answer{Stdout: "Start one Orca worker in the project code-reviews.\n", Stderr: "warning: gadfly bot is deprecated, and will be moved to orca-bots in gadfly 5\n"},
-			"gadfly still manages this bot with `gadfly bot`, and its update would rewrite what orca-bots writes; update gadfly first"},
+			"gadfly 4 still has `gadfly bot`, whose `gadfly update` would rewrite this bot's automations back to gadfly's wording; update gadfly first"},
 		"another usage error": {standin.Answer{Stderr: "error: the settings file /home/octo/.config/gadfly/settings.json is not one JSON object\n", Status: 2},
-			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 2: error: the settings file /home/octo/.config/gadfly/settings.json is not one JSON object; update gadfly first"},
+			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 2: error: the settings file /home/octo/.config/gadfly/settings.json is not one JSON object"},
 		"a stub's error": {standin.Answer{Stderr: "error: gadfly bot moved to orca-bots\n", Status: 1},
-			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 1: error: gadfly bot moved to orca-bots; update gadfly first"},
+			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 1: error: gadfly bot moved to orca-bots"},
 	} {
 		for _, command := range []string{"setup", "update"} {
 			m := newMachine(t)
@@ -290,7 +290,12 @@ func TestTheFirstSetupOrUpdateWaitsUntilGadflyLetsTheBotGo(t *testing.T) {
 				continue
 			}
 			refusal := refusalOf(t, err)
-			if refusal.Msg != c.refused || refusal.Fix != "update gadfly to a release that hands the bot to orca-bots, and run this again" {
+			// A gadfly 4 is updated. Any other answer is one to read: the probe's own command says why.
+			fix := "update gadfly to a release without `gadfly bot`, and run this again"
+			if !strings.HasPrefix(c.refused, "gadfly 4 ") {
+				fix = "run `" + filepath.Join(m.d.Path(), "gadfly") + " bot print sweep` to see why, and run this again once it says that it has no `bot` command"
+			}
+			if refusal.Msg != c.refused || refusal.Fix != fix {
 				t.Errorf("%s, %s: %q, fix %q", name, command, refusal.Msg, refusal.Fix)
 			}
 			// Nothing is written, and Orca is not asked: the next setup or update tries again.
@@ -351,7 +356,7 @@ func TestTheProbeFindsAGadflyThatIsNotOnPath(t *testing.T) {
 	m.gadflyBotJSON(record)
 	gadfly4(t, filepath.Join(m.home, ".local", "bin"))
 	m.orca(theBot, "", "")
-	if r := refused(t, m, "~/.local/bin"); r != nil && !strings.HasPrefix(r.Msg, "gadfly still manages this bot") {
+	if r := refused(t, m, "~/.local/bin"); r != nil && !strings.HasPrefix(r.Msg, "gadfly 4 still has `gadfly bot`") {
 		t.Errorf("~/.local/bin: %q", r.Msg)
 	}
 
@@ -368,7 +373,7 @@ func TestTheProbeFindsAGadflyThatIsNotOnPath(t *testing.T) {
 		return "", false
 	}
 	m.orca(theBot, "", "")
-	if r := refused(t, m, "GADFLY_INSTALL_DIR"); r != nil && !strings.HasPrefix(r.Msg, "gadfly still manages this bot") {
+	if r := refused(t, m, "GADFLY_INSTALL_DIR"); r != nil && !strings.HasPrefix(r.Msg, "gadfly 4 still has `gadfly bot`") {
 		t.Errorf("GADFLY_INSTALL_DIR: %q", r.Msg)
 	}
 
@@ -378,7 +383,7 @@ func TestTheProbeFindsAGadflyThatIsNotOnPath(t *testing.T) {
 	m.gadflyBotJSON(record)
 	path := gadfly4(t, filepath.Join(t.TempDir(), "elsewhere"))
 	m.orca(theBot, "", automation("auto-1", "gadfly review sweep", "bot-1", gadflys, path+" sweep --check", true))
-	if r := refused(t, m, "a precheck"); r != nil && !strings.HasPrefix(r.Msg, "gadfly still manages this bot") {
+	if r := refused(t, m, "a precheck"); r != nil && !strings.HasPrefix(r.Msg, "gadfly 4 still has `gadfly bot`") {
 		t.Errorf("a precheck: %q", r.Msg)
 	}
 
@@ -409,7 +414,9 @@ func TestStatusAndThePrecheckSeeGadflysRecordBeforeTheTakeover(t *testing.T) {
 	}
 	for _, want := range []string{
 		"bot: Review Bot\n",
-		"automation: Hourly reviews — on, on the schedule 0 9-17 * * 1-5; its prompt and its precheck differ; `orca-bots gadfly-review update` rewrites them\n  found by its id: the setting gadfly-review.sweepName says \"gadfly review sweep\"\n",
+		// The prompt is still gadfly's, and orca-bots has not taken the bot over: status promises no rewrite, which
+		// the update would refuse while gadfly still manages the bot.
+		"automation: Hourly reviews — on, on the schedule 0 9-17 * * 1-5; its prompt and its precheck differ; another program still writes them, and `orca-bots gadfly-review update` takes them over once that program lets the bot go\n  found by its id: the setting gadfly-review.sweepName says \"gadfly review sweep\"\n",
 	} {
 		if !strings.Contains(m.out.String(), want) {
 			t.Errorf("status lacks %q:\n%s", want, m.out)

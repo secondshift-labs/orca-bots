@@ -1367,6 +1367,14 @@ func TestALaterCommandSaysHowTheUpdateEnded(t *testing.T) {
 	if got := after(m); got != want {
 		t.Errorf("after a step that left two behind: %q", got)
 	}
+	// A bot whose defaults could not be read was not looked at, and is no failure of the step. It is said all the
+	// same, with the command that says why, so that a person who reads no daily report learns of it.
+	m, _ = scene("3.5.0", time.Minute)
+	step(m, FinishStep{Unread: []string{"gadfly-review"}})
+	want = "orca-bots updated itself from 3.4.0 to 3.5.0, but did not look at the automations of gadfly-review, whose defaults cannot be read; run `orca-bots gadfly-review status`, which says why, or read " + LogPath(m.env.Settings)
+	if got := after(m); got != want {
+		t.Errorf("after a step that could not read a bot's defaults: %q", got)
+	}
 	// A harness that the plugin was not installed in is said the same way, before a bot that was left behind.
 	m, _ = scene("3.5.0", time.Minute)
 	step(m, FinishStep{Harnesses: []string{"codex"}})

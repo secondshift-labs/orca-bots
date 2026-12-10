@@ -119,7 +119,6 @@ const unknownBot = `error: unknown command "bot" for "gadfly"`
 // none found, only a machine with no record of gadfly's bot goes on.
 func letGo(ctx context.Context, env bot.Env) error {
 	const command = "`gadfly bot print sweep`"
-	const fix = "update gadfly to a release that hands the bot to orca-bots, and run this again"
 	path, found := findGadfly(env)
 	if !found {
 		path, found = gadflyOfAutomations(ctx, env)
@@ -135,20 +134,30 @@ func letGo(ctx context.Context, env bot.Env) error {
 			Fix: "put gadfly on PATH, or install it, since the bot's sweep runs it, and run this again",
 		}
 	}
+	// An answer that orca-bots cannot read is gadfly's to explain: the same command, run by hand, says why.
+	cannotTell := func(why string) error {
+		return &bot.Refusal{
+			Msg: "orca-bots cannot tell whether gadfly still manages this bot: " + command + " " + why,
+			Fix: "run `" + bot.ShellWord(path) + " bot print sweep` to see why, and run this again once it says that it has no `bot` command",
+		}
+	}
 	res, err := env.Run.Capture(ctx, proc.Cmd{Name: path, Args: []string{"bot", "print", Sweep}, Limit: flavorLimit})
 	switch {
 	case err != nil:
-		return &bot.Refusal{Msg: "orca-bots cannot tell whether gadfly still manages this bot: " + command + " did not answer: " + err.Error() + "; update gadfly first", Fix: fix}
+		return cannotTell("did not answer: " + err.Error())
 	case res.Status == 2 && slices.Contains(strings.Split(strings.ReplaceAll(string(res.Stderr), "\r\n", "\n"), "\n"), unknownBot):
 		return nil
 	case res.Status == 0:
-		return &bot.Refusal{Msg: "gadfly still manages this bot with `gadfly bot`, and its update would rewrite what orca-bots writes; update gadfly first", Fix: fix}
+		return &bot.Refusal{
+			Msg: "gadfly 4 still has `gadfly bot`, whose `gadfly update` would rewrite this bot's automations back to gadfly's wording; update gadfly first",
+			Fix: "update gadfly to a release without `gadfly bot`, and run this again",
+		}
 	}
 	why := fmt.Sprintf("exited with status %d", res.Status)
 	if line := firstLine(string(res.Stderr)); line != "" {
 		why += ": " + line
 	}
-	return &bot.Refusal{Msg: "orca-bots cannot tell whether gadfly still manages this bot: " + command + " " + why + "; update gadfly first", Fix: fix}
+	return cannotTell(why)
 }
 
 // hasRecord reports whether gadfly's record of the bot is there, readable or not.

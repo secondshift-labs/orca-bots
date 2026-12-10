@@ -297,7 +297,7 @@ func (e Env) ended(st State) (line string, over bool) {
 			return "", false
 		case step == nil:
 			return line + ", but its last step did not say how it ended; run `orca-bots update`, which does that step again, or read " + LogPath(e.Settings), true
-		case len(step.Behind) > 0 || len(step.Harnesses) > 0:
+		case len(step.Behind) > 0 || len(step.Harnesses) > 0 || len(step.Unread) > 0:
 			var what, fixes []string
 			if len(step.Harnesses) > 0 {
 				what = append(what, "did not install the plugin in "+strings.Join(step.Harnesses, ", "))
@@ -307,6 +307,12 @@ func (e Env) ended(st State) (line string, over bool) {
 				what = append(what, "did not bring the automations of "+strings.Join(step.Behind, ", ")+" up to date")
 				for _, id := range step.Behind {
 					fixes = append(fixes, "`orca-bots "+id+" update`")
+				}
+			}
+			if len(step.Unread) > 0 {
+				what = append(what, "did not look at the automations of "+strings.Join(step.Unread, ", ")+", whose defaults cannot be read")
+				for _, id := range step.Unread {
+					fixes = append(fixes, "`orca-bots "+id+" status`")
 				}
 			}
 			return line + ", but " + strings.Join(what, ", and ") + "; run " + strings.Join(fixes, " and ") + ", which says why, or read " + LogPath(e.Settings), true

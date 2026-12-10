@@ -156,7 +156,7 @@ A bot whose defaults cannot be read, such as the gadfly review bot with a gadfly
 
 ### Updates in the background
 
-At most once in `update.noticeHours`, a command looks for the release that `update` would install. The look gives up after `update.noticeSeconds`, and is silent on any failure. With `update.auto`, on by default, the command then starts `orca-bots update` in the background, logged to `update.log` in the state folder, which is `orca-bots` under `XDG_STATE_HOME` or `~/.local/state`. A later command says once how it ended, and names a harness or a bot that its last step left behind. With `update.auto` off, or where `update` would refuse, the command only says that a release is out, unless `update.notice` is off or `update.version` is set. Its lines go to stderr, to a terminal only.
+At most once in `update.noticeHours`, a command looks for the release that `update` would install. The look gives up after `update.noticeSeconds`, and is silent on any failure. With `update.auto`, on by default, the command then starts `orca-bots update` in the background, logged to `update.log` in the state folder, which is `orca-bots` under `XDG_STATE_HOME` or `~/.local/state`. A later command says once how it ended, and names a harness or a bot that its last step left behind, or a bot whose defaults it could not read. With `update.auto` off, or where `update` would refuse, the command only says that a release is out, unless `update.notice` is off or `update.version` is set. Its lines go to stderr, to a terminal only.
 
 No look follows `orca-bots update`, `skills`, `completion`, `<bot> print`, `<bot> precheck`, `--version`, or a shell's question of what can follow. A bot reads `print` at each run, and Orca runs `precheck` before each run.
 
