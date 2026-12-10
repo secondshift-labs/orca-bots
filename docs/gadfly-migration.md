@@ -2,7 +2,7 @@
 
 The Orca bot that runs gadfly's review sweep moves out of gadfly in two phases.
 
-- **Phase 1**, this repository: orca-bots does everything that `gadfly bot` did, as `orca-bots gadfly-review`. gadfly is not changed. On a machine that set the bot up with `gadfly bot`, the first `orca-bots gadfly-review setup` or `update` takes it over.
+- **Phase 1**, this repository: orca-bots does everything that `gadfly bot` did, as `orca-bots gadfly-review`. gadfly is not changed. While the installed gadfly still has `gadfly bot`, `orca-bots gadfly-review setup` and `update` refuse, and say to update gadfly first. Once it has not, on a machine that set the bot up with `gadfly bot`, the first `orca-bots gadfly-review setup` or `update` takes it over.
 - **Phase 2**, in gadfly: gadfly drops the bot. This document says what phase 2 removes or changes, and what gadfly has to keep, because orca-bots calls it.
 
 The paths and line numbers below are gadfly's at release 4.0.3, commit `50bae9e`. They move as gadfly changes, so phase 2 starts from a search for the words that each line names.
@@ -47,6 +47,7 @@ orca-bots calls these. Phase 2 MUST keep each one, with the same arguments, outp
 | `gadfly update` | the daily steps | it runs from an agent's shell, and its last line and its `error:` and `fix:` lines are what the bot reports. |
 | `gadfly --version` | `orca-bots doctor`, row `gadfly-review/gadfly` | it exits `0`. |
 | `gadfly doctor --for gadfly-review-batch` | `orca-bots doctor`, row `gadfly-review/gadfly-doctor` | exit `0` with no gap, `1` with a gap, and its `error:` lines. |
+| `gadfly bot print sweep` | the first `orca-bots gadfly-review setup` or `update`, which asks it whether gadfly still manages the bot | a gadfly that has handed the bot over answers with words that hold `moved to orca-bots`, on stdout or stderr, with any status, or exits `2` because it has no `bot` command. Any other answer refuses the first setup or update. It reads and writes nothing else, and starts no update in the background. |
 | `gadfly settings --format json` | the flavor's defaults, and the first takeover | one JSON object that maps each `bot.<name>` to its `value` and its `source`: `built-in`, `flavor <name>`, or the file or a variable. A status other than `0`, or no JSON, stops the bot's commands. |
 | `gadfly flavor check` | the `fix:` line when the flavor cannot be read | it says what is wrong with the flavor. |
 | the skill `gadfly-review-batch`, with `sweep --quiet-repeats` | the sweep's steps | the worker that the sweep starts runs that skill's sweep, with those arguments. |
@@ -148,6 +149,8 @@ Nothing. `.goreleaser.yaml`, `release-please-config.json`, `package.json`, both 
 
 ## Does `gadfly bot` keep a stub?
 
+orca-bots asks `gadfly bot print sweep` before its first setup or update on a machine, and goes on only when the answer holds the words `moved to orca-bots`, or when gadfly exits `2` for a command that it does not know. So the stub's text and its error MUST hold those words. Without a stub, `gadfly bot` is unknown, which lets orca-bots go on as well.
+
 This is for the owner to decide. The recommendation is a stub for one major release, hidden from the help:
 
 - `gadfly bot print <sweep|daily>` prints a short text for the bot to follow: report one line that the bot moved to orca-bots, with the command `orca-bots gadfly-review update`, and do nothing else. An automation that orca-bots has not taken over yet then tells its owner at its next run, where the owner reads it, and starts no sweep.
@@ -160,7 +163,7 @@ Without a stub, `gadfly bot print sweep` is an unknown command, and an automatio
 
 While gadfly still has `gadfly bot`, `gadfly update` brings the automations to gadfly's wording, and `orca-bots update` brings them to orca-bots'. On a machine with both, they rewrite each other's prompts every day. So:
 
-1. Release orca-bots. Its guide tells an owner not to hand the automations over while gadfly still manages them.
+1. Release orca-bots. Its first `gadfly-review setup` or `update` on a machine refuses while the installed gadfly still has `gadfly bot`, and `orca-bots update` updates only a bot that orca-bots already has a record of, so nothing takes the bot over before step 3.
 2. Release gadfly's phase 2. From then on `gadfly update` leaves the automations alone.
 3. On each machine, install orca-bots and run `orca-bots gadfly-review update` once. It takes over gadfly's record and settings, and rewrites each prompt and precheck to orca-bots'. The daily automation then runs `orca-bots update` too, so the machine keeps itself current from then on.
 

@@ -40,6 +40,8 @@ orca-bots gadfly-review status
 
 Orca makes a bot only from its own app, so `print setup` says how, and `setup` makes the rest. `setup` makes each automation turned off: you turn it on in Orca.
 
+While the installed gadfly still has `gadfly bot`, `orca-bots gadfly-review setup` and `update` refuse, and say to update gadfly first: gadfly's own update would rewrite the bot's automations back to gadfly's wording every day. On a machine that set the bot up with `gadfly bot`, the first `setup` or `update` after that takes it over. [Moving from `gadfly bot`](docs/gadfly-migration.md) covers the order.
+
 [Install](docs/install.md) covers the binary, updating, shell completion, a build from a clone, and every setting. [The command reference](skill-guides/orca-bots-cli.md) covers every command. It is the guide of the skill `orca-bots-cli`, so `orca-bots skills get orca-bots-cli` prints it too. [The gadfly review bot](internal/bots/gadflyreview/orca-bots-gadfly-review.md) covers that bot: its automations, its prechecks, its settings, and how it takes over a bot that `gadfly bot` set up.
 
 ## Usage
@@ -48,7 +50,7 @@ Orca makes a bot only from its own app, so `print setup` says how, and `setup` m
 |---|---|
 | `orca-bots doctor [--for <bot>]` | Checks Orca, the plugin, and what each bot needs, and prints the fix for each gap. |
 | `orca-bots settings` | Prints each setting, its value and its source. `set` and `unset` change one. |
-| `orca-bots update` | Installs the latest release over the one that runs, then the plugin in each harness, then brings each bot's automations to the new wording. |
+| `orca-bots update` | Installs the latest release over the one that runs, then the plugin in each harness, then brings the automations of each bot that orca-bots set up to the new wording. |
 | `orca-bots bots` | Lists the bots that this orca-bots manages. |
 | `orca-bots <bot> status` | Prints the bot and each automation: its schedule, whether it is on, and whether its prompt and precheck are current. It only reads. |
 | `orca-bots <bot> setup` | Finds the bot, makes its project and its automations, and leaves alone what is already there. |

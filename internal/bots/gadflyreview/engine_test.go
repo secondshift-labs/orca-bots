@@ -35,6 +35,9 @@ const (
 // spec is the bot under test.
 var spec = Spec()
 
+// movedStub is the answer of a gadfly that handed the bot to orca-bots, to each `gadfly bot` command.
+var movedStub = standin.Answer{When: []string{"bot"}, Stderr: "error: gadfly bot moved to orca-bots\nfix: orca-bots gadfly-review status\n", Status: 1}
+
 // Each command of the engine, with the bot's spec.
 var (
 	Setup        = func(ctx context.Context, env bot.Env) error { return bot.Setup(ctx, spec, env) }
@@ -88,8 +91,9 @@ func newMachine(t *testing.T) *machine {
 		t.Fatal(err)
 	}
 	m := &machine{t: t, d: standin.New(t), out: &bytes.Buffer{}, home: home}
-	// The machine's own gadfly would answer with its owner's flavor. The stand-in sets no default.
-	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: "{}\n"})
+	// The machine's own gadfly would answer with its owner's flavor. The stand-in sets no default, and is a
+	// gadfly that has handed the bot to orca-bots.
+	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: "{}\n"}, movedStub)
 	m.env = Env{
 		Run:        proc.OS{},
 		Settings:   settings.Env{Home: home, Lookup: func(string) (string, bool) { return "", false }},

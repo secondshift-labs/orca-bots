@@ -37,7 +37,7 @@ The macOS binaries are signed with a Developer ID and notarized.
 
 ### Updating
 
-`orca-bots update` installs the latest release over the one that runs, then the plugin at the same release in each harness, then brings each bot's automations to the new binary's wording. It asks GitHub and downloads through `gh`, which must be installed and logged in, unlike the installer. [The command reference](../skill-guides/orca-bots-cli.md#orca-bots-update) gives its checks.
+`orca-bots update` installs the latest release over the one that runs, then the plugin at the same release in each harness, then brings the automations of each bot that orca-bots set up to the new binary's wording. A bot that orca-bots has not set up is left alone: only its own `setup` or `update` starts to manage it. It asks GitHub and downloads through `gh`, which must be installed and logged in, unlike the installer. [The command reference](../skill-guides/orca-bots-cli.md#orca-bots-update) gives its checks.
 
 - To hold a machine at one release, run `orca-bots settings set update.version 0.1.0`. `orca-bots update` then installs that release and no other. A machine that updates itself installs that release too, within a day, an earlier one as well.
 - orca-bots updates itself. At most once a day, a command looks for a newer release and starts `orca-bots update` in the background, and a later command says how that ended. `orca-bots settings set update.auto false` turns that off. A command then only says on stderr that a newer release exists, and `orca-bots settings set update.notice false` turns that off too.

@@ -178,11 +178,12 @@ func TestUpdateLeavesTheStepsToAnUpdateThatGotThereFirst(t *testing.T) {
 
 func TestUpdateWithNothingNewerDoesTheStepsThatFollow(t *testing.T) {
 	deps, d, target := updateMachine(t, "0.5.0", "0.5.0")
+	managed(t, deps)
 	d.Add("pi", standin.Answer{When: []string{"list"}, Stdout: "  git:github.com/secondshift-labs/orca-bots@v0.4.0\n"}, standin.Answer{})
 	before, _ := os.ReadFile(target)
 	out, errOut, status := orcaBots(t, deps, "update")
-	// The plugin, and then each bot: this machine has no Orca, so the bot's update looked at nothing, and
-	// says why. That is no failure.
+	// The plugin, and then each bot that orca-bots set up: this machine has no Orca, so the bot's update looked
+	// at nothing, and says why. That is no failure.
 	if status != 0 || errOut != "" ||
 		!strings.HasPrefix(out, "pi: installed the plugin at v0.5.0\nrestart running sessions to load the plugin\ngadfly-review: nothing was updated: Orca does not answer (") ||
 		!strings.HasSuffix(out, "orca-bots 0.5.0 is the release for this machine; no binary was installed\n") {
@@ -206,6 +207,7 @@ func TestUpdatePluginsExitsOneForAHarnessThatFails(t *testing.T) {
 		t.Errorf("--plugins: out %q, stderr %q, status %d", out, errOut, status)
 	}
 	// --finish does the same step, and then the bots'.
+	managed(t, deps)
 	out, errOut, status = orcaBots(t, deps, "update", "--finish")
 	if !strings.HasPrefix(out, want) || !strings.Contains(out, "gadfly-review: nothing was updated: ") || errOut != "" || status != 1 {
 		t.Errorf("--finish: out %q, stderr %q, status %d", out, errOut, status)

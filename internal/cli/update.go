@@ -29,7 +29,8 @@ func newUpdate(deps Deps) *cobra.Command {
 		Long: `The setting update.version holds this machine at one release.
 A release is checked first: its checksum, on macOS its signer, and its attestation when it has one.
 The binary before it is kept beside the new one as orca-bots.previous, and comes back when the new one fails.
-Its last step installs the plugin in each harness, and brings each bot's automations to the new binary.
+Its last step installs the plugin in each harness, and brings the automations of each bot that orca-bots set up
+to the new binary. A bot that orca-bots has not set up is left alone.
 With nothing newer, update does only that last step.
 --check exits 0 on an error too, so that a check that fails never holds an update back.
 Exits 0 when done, 1 for a refusal, a plugin that was not installed or a bot left behind, and 3 for a fault.`,
@@ -137,8 +138,8 @@ func (d Deps) updateCheck(ctx context.Context, env update.Env) error {
 	return &Error{Kind: Refused}
 }
 
-// updateFinish does the steps that follow a binary: the plugin in each harness, and then each bot's
-// automations, as `orca-bots <bot> update` does. A step that failed does not stop the others. Where the update
+// updateFinish does the steps that follow a binary: the plugin in each harness, and then the automations of
+// each bot that orca-bots has state for, as `orca-bots <bot> update` does. A step that failed does not stop the others. Where the update
 // runs in the background, how the steps ended is recorded, and a later command says it.
 func (d Deps) updateFinish(ctx context.Context, env update.Env) error {
 	var step update.FinishStep
@@ -156,6 +157,11 @@ func (d Deps) updateFinish(ctx context.Context, env update.Env) error {
 		step.Harnesses = harnesses
 	}
 	for _, s := range d.bots() {
+		// A bot that orca-bots has not set up is left alone. Only its own setup or update starts to manage it,
+		// and takes it over from another program, when its owner asks.
+		if _, found, err := bot.ReadState(s, d.settingsEnv()); err == nil && !found {
+			continue
+		}
 		done, err := bot.Update(ctx, s, d.botEnv())
 		if err != nil {
 			d.warn("the automations of %s were not brought up to date: %s", s.ID, err)
