@@ -151,6 +151,43 @@ func TestBotUpdateSaysWhatItFound(t *testing.T) {
 	}
 }
 
+// managed gives orca-bots a state for the gadfly review bot, as its first setup or update leaves it.
+func managed(t *testing.T, deps Deps) {
+	t.Helper()
+	if err := bot.WriteState(gadflyreview.Spec(), deps.settingsEnv(), bot.NewState()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The last step of `orca-bots update` runs on its own, in the background too. It brings only the bots that
+// orca-bots set up to the new binary: a bot that gadfly still manages would otherwise be taken over by an
+// update that nobody asked for.
+func TestUpdateLeavesABotThatOrcaBotsDidNotSetUp(t *testing.T) {
+	deps, d, _ := updateMachine(t, "0.5.0", "0.5.0")
+	// gadfly's record of the bot, and a gadfly that still has gadfly bot.
+	record := filepath.Join(deps.Home, ".local", "state", "gadfly", "bot.json")
+	if err := os.MkdirAll(filepath.Dir(record), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(record, []byte(`{"version":1,"bot":"Gadfly Reviewer","automations":{"sweep":"auto-1"},"tools":{}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d.Add("gadfly",
+		standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: "{}\n"},
+		standin.Answer{When: []string{"bot", "print", "sweep"}, Stdout: "Start one Orca worker.\n"},
+	)
+	botOrca(d, botAutomation("Run `/opt/gadfly/bin/gadfly bot print sweep` and follow what it prints.", "/opt/gadfly/bin/gadfly sweep --check"))
+	for _, args := range [][]string{{"update"}, {"update", "--finish"}} {
+		out, errOut, status := orcaBots(t, deps, args...)
+		if status != 0 || errOut != "" || strings.Contains(out, "gadfly-review") || len(d.Calls("orca")) != 0 || len(d.Calls("gadfly")) != 0 {
+			t.Errorf("%q: status %d, stderr %q, orca asked %q, gadfly asked %q\n%s", args, status, errOut, d.Calls("orca"), d.Calls("gadfly"), out)
+		}
+		if _, found, _ := bot.ReadState(gadflyreview.Spec(), deps.settingsEnv()); found {
+			t.Errorf("%q took over gadfly's record", args)
+		}
+	}
+}
+
 func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {
 	edits := func(d *standin.Dir) (n int) {
 		for _, call := range d.Calls("orca") {
@@ -164,8 +201,10 @@ func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {
 	prompt := func(target string) string {
 		return "Run `" + target + " gadfly-review print sweep` and follow what it prints."
 	}
-	// With nothing newer, the update does the steps that follow itself: the plugin, and then each bot.
+	// With nothing newer, the update does the steps that follow itself: the plugin, and then each bot that
+	// orca-bots set up.
 	deps, d, target := updateMachine(t, "0.5.0", "0.5.0")
+	managed(t, deps)
 	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
 	out, errOut, status := orcaBots(t, deps, "update")
 	want := "updated the automation gadfly review sweep\n  its prompt was: an older sentence\norca-bots 0.5.0 is the release for this machine; no binary was installed\n"
@@ -174,24 +213,28 @@ func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {
 	}
 	// The new binary is started with --finish after an install, and does the same.
 	deps, d, target = updateMachine(t, "0.5.0", "0.5.0")
+	managed(t, deps)
 	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
 	if out, errOut, status := orcaBots(t, deps, "update", "--finish"); status != 0 || errOut != "" || !strings.Contains(out, "updated the automation gadfly review sweep\n") || edits(d) != 1 {
 		t.Errorf("--finish: status %d, stderr %q, %d edits\n%s", status, errOut, edits(d), out)
 	}
 	// Current automations are said to be so, under the bot's id.
 	deps, d, target = updateMachine(t, "0.5.0", "0.5.0")
+	managed(t, deps)
 	botOrca(d, botAutomation(prompt(target), target+" gadfly-review precheck sweep"))
 	if out, _, status := orcaBots(t, deps, "update", "--finish"); status != 0 || !strings.Contains(out, "gadfly-review: the bot's automations are current\n") {
 		t.Errorf("current: status %d\n%s", status, out)
 	}
 	// --plugins is the plugin alone.
 	deps, d, target = updateMachine(t, "0.5.0", "0.5.0")
+	managed(t, deps)
 	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
 	if _, _, status := orcaBots(t, deps, "update", "--plugins"); status != 0 || len(d.Calls("orca")) != 0 {
 		t.Errorf("--plugins: status %d, and orca was asked %q", status, d.Calls("orca"))
 	}
 	// An edit that Orca refuses is said, with the command that tries it again, and the status is 1.
 	deps, d, target = updateMachine(t, "0.5.0", "0.5.0")
+	managed(t, deps)
 	d.Add("orca", standin.Answer{When: []string{"automations", "edit"}, Stdout: `{"ok":false,"error":{"code":"invalid_argument","message":"no such automation"}}` + "\n", Status: 1})
 	botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
 	if _, errOut, status := orcaBots(t, deps, "update"); status != 1 || !strings.Contains(errOut, "no such automation") || !strings.Contains(errOut, "the automations of gadfly-review were not brought up to date") {
@@ -199,6 +242,7 @@ func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {
 	}
 	// A harness whose plugin failed does not hide that the bot's update failed too. Both are said.
 	deps, d, target = updateMachine(t, "0.5.0", "0.5.0")
+	managed(t, deps)
 	d.Add("pi",
 		standin.Answer{When: []string{"list"}, Stdout: "  npm:something-else\n"},
 		standin.Answer{When: []string{"install"}, Stderr: "could not clone\n", Status: 1},

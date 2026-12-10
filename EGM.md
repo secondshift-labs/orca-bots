@@ -6,7 +6,7 @@ orca-bots sets up and keeps the Orca bots of secondshift-labs. A bot is an Orca 
 
 This file and the contract files that it links to cover the executable code, which sits in four places:
 
-- The `orca-bots` binary, written in Go: its entry point in `cmd/orca-bots` and its packages in `internal`. Its commands: `orca-bots doctor`, which checks what a machine is missing, `orca-bots settings`, which shows the settings and changes one at a time, `orca-bots update`, which installs a release of the binary and the plugin and brings each bot's automations to the new wording, `orca-bots completion`, which prints a shell's completion script, `orca-bots bots`, which lists the bots, one command for each bot with `status`, `setup`, `update`, `print`, `precheck` and `image`, and `orca-bots skills`, which prints the guide of each skill.
+- The `orca-bots` binary, written in Go: its entry point in `cmd/orca-bots` and its packages in `internal`. Its commands: `orca-bots doctor`, which checks what a machine is missing, `orca-bots settings`, which shows the settings and changes one at a time, `orca-bots update`, which installs a release of the binary and the plugin and brings the automations of each bot that orca-bots set up to the new wording, `orca-bots completion`, which prints a shell's completion script, `orca-bots bots`, which lists the bots, one command for each bot with `status`, `setup`, `update`, `print`, `precheck` and `image`, and `orca-bots skills`, which prints the guide of each skill.
 - The maintenance scripts: the check of the versions, the writer of the skills' stubs, the commit-msg hook, and the release command.
 - The installer, `install.sh`, which a release carries and GitHub Pages serves.
 - The Python tests in `tests/`, which `mise run check` runs.

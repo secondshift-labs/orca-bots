@@ -63,7 +63,9 @@ type Spec struct {
 	// automations, which this bot takes over. It may be nil.
 	Adopts func(kind, prompt string) bool
 	// Adopt brings what another program recorded for the bot into orca-bots, once: on the first setup or
-	// update, when orca-bots has no state for the bot. It may be nil.
+	// update, when orca-bots has no state for the bot. An error stops that setup or update before it asks Orca
+	// anything, and the next one runs Adopt again: a bot that another program still manages is refused so. It
+	// may be nil.
 	Adopt func(ctx context.Context, env Env) error
 	// StepUses lists the Orca commands that the bot's steps tell the bot to run, so that `orca-bots doctor`
 	// can tell when Orca took one away.

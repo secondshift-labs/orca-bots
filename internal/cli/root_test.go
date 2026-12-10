@@ -64,7 +64,9 @@ func newMachine(t *testing.T) *machine {
 		t.Fatal(err)
 	}
 	m := &machine{t: t, d: standin.New(t)}
-	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: "{}\n"})
+	// The stand-in gadfly sets no default, and has handed the bot to orca-bots.
+	m.d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: "{}\n"},
+		standin.Answer{When: []string{"bot"}, Stderr: "error: gadfly bot moved to orca-bots\n", Status: 1})
 	m.deps = Deps{Home: home, Executable: func() (string, error) { return "/opt/orca-bots/bin/orca-bots", nil }}
 	return m
 }

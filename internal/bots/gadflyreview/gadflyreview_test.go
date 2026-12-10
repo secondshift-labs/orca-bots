@@ -34,11 +34,12 @@ func gadflySettings(t *testing.T, values map[string][2]any) string {
 	return string(b) + "\n"
 }
 
-// gadflyAnswers replaces the stand-in gadfly's answer to `settings --format json`.
+// gadflyAnswers replaces the stand-in gadfly's answer to `settings --format json`. more come first, so that an
+// answer of a test's own wins over the stand-in's own answer to `gadfly bot`.
 func (m *machine) gadflyAnswers(t *testing.T, values map[string][2]any, more ...standin.Answer) {
 	t.Helper()
 	m.d = standin.New(t)
-	m.d.Add("gadfly", append(more, standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: gadflySettings(t, values)})...)
+	m.d.Add("gadfly", append(more, standin.Answer{When: []string{"settings", "--format", "json"}, Stdout: gadflySettings(t, values)}, movedStub)...)
 }
 
 // precheck runs the bot's precheck of a kind, with what it says on stderr.
@@ -221,15 +222,72 @@ func TestTheFirstUpdateTakesOverWhatGadflyBotRecorded(t *testing.T) {
 	}
 }
 
+// gadfly 4's `gadfly bot` finds the bot's automations by their names, and its `gadfly update` rewrites them to
+// gadfly's wording. orca-bots starts to manage the bot only once the installed gadfly has let it go: two
+// programs that rewrite each other's prompts would do so at each daily run.
+func TestTheFirstSetupOrUpdateWaitsUntilGadflyLetsTheBotGo(t *testing.T) {
+	printSweep := []string{"bot", "print", "sweep"}
+	for name, c := range map[string]struct {
+		answer  standin.Answer
+		refused string
+	}{
+		"a gadfly that still has gadfly bot": {standin.Answer{Stdout: "Start one Orca worker in the project code-reviews.\n"},
+			"gadfly still manages this bot with `gadfly bot`, and its update would rewrite what orca-bots writes; update gadfly first"},
+		"a gadfly that cannot say": {standin.Answer{Stderr: "error: the flavor acme is not there\n", Status: 3},
+			"orca-bots cannot tell whether gadfly still manages this bot: `gadfly bot print sweep` exited with status 3: error: the flavor acme is not there; update gadfly first"},
+		"the stub's error":             {standin.Answer{Stderr: "error: gadfly bot moved to orca-bots\nfix: orca-bots gadfly-review status\n", Status: 1}, ""},
+		"the stub's notice":            {standin.Answer{Stdout: "Report that the gadfly review bot moved to orca-bots, and do nothing else.\n"}, ""},
+		"a gadfly with no bot command": {standin.Answer{Stderr: "error: unknown command \"bot\" for \"gadfly\"\n", Status: 2}, ""},
+	} {
+		for _, command := range []string{"setup", "update"} {
+			m := newMachine(t)
+			m.gadflyBotJSON(`{"version":1,"bot":"Gadfly Reviewer","automations":{"sweep":"auto-1"},"tools":{}}`)
+			c.answer.When = printSweep
+			m.gadflyAnswers(t, map[string][2]any{"bot.statusRuns": {20, "file"}}, c.answer)
+			m.orca(theBot, `{"id":"repo-1","displayName":"code-reviews","path":"/x"}`, automation("auto-1", "gadfly review sweep", "bot-1", "Run `/opt/gadfly/bin/gadfly bot print sweep` and follow what it prints.", "/opt/gadfly/bin/gadfly sweep --check", true))
+			var err error
+			if command == "setup" {
+				err = Setup(context.Background(), m.env)
+			} else {
+				_, err = Update(context.Background(), m.env)
+			}
+			_, found, _ := ReadState(m.env.Settings)
+			if c.refused == "" {
+				if err != nil || !found {
+					t.Errorf("%s, %s: err %v, state written %v, stdout:\n%s", name, command, err, found, m.out)
+				}
+				continue
+			}
+			refusal := refusalOf(t, err)
+			if refusal.Msg != c.refused || refusal.Fix != "update gadfly to a release that hands the bot to orca-bots, and run this again" {
+				t.Errorf("%s, %s: %q, fix %q", name, command, refusal.Msg, refusal.Fix)
+			}
+			// Nothing is written, and Orca is not asked: the next setup or update tries again.
+			if _, err := os.Stat(settings.FilePath(m.env.Settings)); found || err == nil || len(m.calls()) != 0 || m.out.Len() != 0 {
+				t.Errorf("%s, %s: state written %v, settings file %v, orca asked %q, stdout %q", name, command, found, err, m.calls(), m.out)
+			}
+		}
+	}
+
+	// With no gadfly on PATH, no gadfly manages the bot.
+	m := newMachine(t)
+	m.d = standin.Only(t)
+	m.gadflyBotJSON(`{"version":1,"bot":"Gadfly Reviewer","automations":{},"tools":{}}`)
+	m.orca(theBot, "", "")
+	if _, err := Update(context.Background(), m.env); err != nil || !strings.Contains(m.out.String(), "took over gadfly's record") {
+		t.Errorf("no gadfly: err %v, stdout %q", err, m.out)
+	}
+}
+
 func TestAMachineWithNoGadflyBotTakesOverNothing(t *testing.T) {
 	m := newMachine(t)
 	m.orca(theBot, "", "")
 	if done, err := Update(context.Background(), m.env); err != nil || strings.Contains(m.out.String(), "took over") || !strings.HasPrefix(done.Nothing, "the bot ") {
 		t.Errorf("done %+v, err %v, stdout %q", done, err, m.out)
 	}
-	// gadfly was asked for the flavor's defaults, and for nothing to copy.
+	// gadfly was asked whether it still manages the bot, and for the flavor's defaults, and for nothing to copy.
 	for _, call := range m.d.Calls("gadfly") {
-		if strings.Join(call, " ") != "settings --format json" {
+		if call := strings.Join(call, " "); call != "settings --format json" && call != "bot print sweep" {
 			t.Errorf("gadfly was asked %q", call)
 		}
 	}

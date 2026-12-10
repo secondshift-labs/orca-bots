@@ -130,7 +130,7 @@ orca-bots update [--check | --plugins]
 4. It runs the new binary twice, with `--version` and with `update --check`.
 5. It keeps the present binary as `orca-bots.previous` in the same folder, and puts the new one in its place.
 6. It runs the binary where it now is. When that fails, it puts the previous binary back, and skips that release from then on.
-7. It starts the new binary for the last step: it installs the plugin in each harness, and brings each bot's automations to the new binary's wording, as `orca-bots <bot> update` does.
+7. It starts the new binary for the last step: it installs the plugin in each harness, and brings the automations of each bot that orca-bots set up to the new binary's wording, as `orca-bots <bot> update` does. A bot with no record in orca-bots' state folder is left alone: only `orca-bots <bot> setup` or `update` starts to manage it, and takes it over from another program.
 
 With nothing newer, `update` does only the last step, with the binary that runs.
 
@@ -201,10 +201,12 @@ Orca keeps two strings for each automation: its prompt and its precheck. The pro
 |---|---|
 | `status` | Prints the bot, and for each automation its schedule, whether it is on, whether its prompt, its precheck and the precheck's time limit are current, and how many of its last runs the precheck skipped. `<bot>.statusRuns` gives how many runs it counts. It names a program that is no longer in the folder where a precheck looks for it, and any other automation of the bot. It only reads. |
 | `setup` | Finds the bot named by `<bot>.name`. For a bot with a project, finds the Orca project named by `<bot>.project`, or makes it: a git repository with one empty commit in the folder of `<bot>.projectFolder`. Creates each automation, named and scheduled by the settings, turned off. What it finds, it leaves as it is, so it can run again. |
-| `update` | Compares each automation's prompt, precheck and precheck time limit with what this orca-bots writes, rewrites what differs, and prints the old value. An old prompt of several lines is one that its owner wrote: `update` first writes it whole into a file under `<bot>-replaced` in orca-bots' state folder, and prints its first line and that file's path. `orca-bots update` runs it for each bot as its last step. |
+| `update` | Compares each automation's prompt, precheck and precheck time limit with what this orca-bots writes, rewrites what differs, and prints the old value. An old prompt of several lines is one that its owner wrote: `update` first writes it whole into a file under `<bot>-replaced` in orca-bots' state folder, and prints its first line and that file's path. `orca-bots update` runs it as its last step for each bot that orca-bots set up. |
 | `print` | Prints one text with the settings' values and the binary's full path in place: each kind is the steps of that automation, and `setup` says how to make the bot. It asks Orca nothing and writes nothing. |
 | `precheck` | The precheck that Orca runs before each run of an automation. It exits `0` to run it and `1` to skip it. A fault exits `0` too, after an `error:` line, so that a fault never skips a run. It gives itself a quarter less time than Orca gives it, and at least a second less. |
 | `image <file>` | Writes the bot's image to a new PNG file, to choose as your bot's image in Orca. A bot with no image has no such command. |
+
+The first `setup` or `update` of a bot, with no record of orca-bots' for it, takes over what another program recorded for the bot, where the bot has such a program: the gadfly review bot takes over `gadfly bot`. A bot can refuse that first run while the other program still manages it. Nothing is written then, and the next `setup` or `update` asks again.
 
 Three things orca-bots does not do. It does not make the bot: Orca makes one only from its own app, so with no bot `setup` prints the text of `print setup` and exits 1. It never changes a schedule, turns an automation on or off, or changes where results go: those are the owner's. And it never reads or writes the bot's own files.
 

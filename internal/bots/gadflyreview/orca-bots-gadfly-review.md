@@ -63,7 +63,15 @@ A value comes from orca-bots' settings file first. Where the file does not set a
 
 ## Taking over from `gadfly bot`
 
-The first `orca-bots gadfly-review setup` or `update` on a machine looks for gadfly's record of the bot, `bot.json` in gadfly's state folder. When it is there, orca-bots takes it over once:
+gadfly 4's `gadfly bot` finds the bot's automations by their names, and its `gadfly update` rewrites them to gadfly's wording. So orca-bots starts to manage the bot only once the installed gadfly has let it go. The first `orca-bots gadfly-review setup` or `update` on a machine, while orca-bots has no record of the bot, asks `gadfly bot print sweep` first:
+
+- A gadfly that prints the sweep's steps still has `gadfly bot`. The command refuses, exits `1`, and says to update gadfly first. It writes nothing and asks Orca nothing.
+- A gadfly whose answer says that the bot moved to orca-bots, a gadfly with no `bot` command, which exits `2`, and a machine with no gadfly let the command go on.
+- Any other answer is one that orca-bots cannot read, and it refuses as for a gadfly that still has `gadfly bot`.
+
+`orca-bots update` never starts this on its own: its last step updates only a bot that orca-bots already has a record of. The daily automation and an update in the background leave a bot that gadfly still manages alone.
+
+Then the first setup or update looks for gadfly's record of the bot, `bot.json` in gadfly's state folder. When it is there, orca-bots takes it over once:
 
 - It copies the ids of the two automations and the folders of the tools into its own record, `gadfly-review.json` in orca-bots' state folder.
 - It copies each `bot.*` setting that the owner set in gadfly's settings file or in a variable into orca-bots' file under `gadfly-review.`, where orca-bots' file does not set it yet. A flavor's value is not copied: it stays a default, and follows the flavor.
@@ -71,7 +79,7 @@ The first `orca-bots gadfly-review setup` or `update` on a machine looks for gad
 
 Then it finds each automation by its name, or by the recorded id for as long as its prompt is still gadfly's sentence or orca-bots'. `update` rewrites gadfly's prompts and prechecks to orca-bots'. An automation that its owner renamed and gave a prompt of their own is the owner's, and is left alone.
 
-While gadfly still has `gadfly bot`, `gadfly update` also brings the automations to gadfly's wording, and the two programs rewrite each other's prompts every day. Hand the automations to orca-bots only on a gadfly that no longer manages the bot.
+Once orca-bots has its record, it manages the bot. A gadfly that brought `gadfly bot` back, such as one that was put back to an older release, would again rewrite the automations at each `gadfly update`: keep gadfly at a release without it.
 
 ## When something is wrong
 
@@ -82,5 +90,6 @@ While gadfly still has `gadfly bot`, `gadfly update` also brings the automations
 | `status` says that a program is no longer where a precheck looks for it | `orca-bots gadfly-review update` records where it is now, or set `gadfly-review.precheckPath`. |
 | The sweep's runs are all skipped | Run `orca-bots gadfly-review precheck sweep`: it prints what `gadfly sweep --check` says. |
 | `doctor` has a gap on `gadfly-review/gadfly-doctor` | Run `gadfly doctor --for gadfly-review-batch`, and mend what it says. |
+| `setup` or `update` says that gadfly still manages this bot | Update gadfly to a release that hands the bot to orca-bots, and run it again. Until then the bot stays `gadfly bot`'s. |
 | A command that says that gadfly's flavor cannot be read | Run `gadfly flavor check`, and mend what it says. Until then the bot's commands stop, so that none of them writes the built-in values over the flavor's. |
 | A setup that says the project folder holds files | Set `gadfly-review.projectFolder` to another folder, or move the files. |
