@@ -1,0 +1,14 @@
+[tools]
+go = "1.27.4"
+golangci-lint = "2"
+lefthook = "2.2.2"
+python = "3.15.2"
+
+[tasks.check]
+description = "Run the Python tests, the Go checks and the linter"
+run = [
+  "python3 -m unittest discover -s tests -p '*_test.py'",
+  "go vet ./...",
+  "golangci-lint run",
+  "go test ./...",
+]
