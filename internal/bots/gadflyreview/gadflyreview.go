@@ -14,6 +14,7 @@ import (
 	"github.com/secondshift-labs/orca-bots/internal/bot"
 	"github.com/secondshift-labs/orca-bots/internal/orca"
 	"github.com/secondshift-labs/orca-bots/internal/proc"
+	"github.com/secondshift-labs/orca-bots/internal/settings"
 )
 
 // The shipped texts. describe.md is what the owner gives the bot as its description. The others are what
@@ -81,22 +82,47 @@ Its first setup or update takes over what gadfly bot recorded, and gadfly's flav
 	}
 }
 
-// gadflyPath is the gadfly that the texts name: the one on PATH, else the one in the folder that the state
-// records, else the bare name. A bot types the command into a shell whose PATH is not its owner's.
+// gadflyPath is the gadfly that the texts name and that orca-bots asks, as findGadfly finds it, else the bare
+// name. A bot types the command into a shell whose PATH is not its owner's.
 func gadflyPath(env bot.Env) string {
+	path, _ := findGadfly(env)
+	return path
+}
+
+// findGadfly finds gadfly: on PATH, else in the folder that the state records, else where gadfly's installer
+// puts it, the folder of the variable GADFLY_INSTALL_DIR or ~/.local/bin. found is false when it is in none of
+// them, and the path is then the bare name.
+func findGadfly(env bot.Env) (path string, found bool) {
 	if path, err := env.Run.LookPath("gadfly"); err == nil {
 		if abs, err := filepath.Abs(path); err == nil {
-			return abs
+			return abs, true
 		}
-		return path
+		return path, true
 	}
+	var places []string
 	if st, found, err := bot.ReadState(Spec(), env.Settings); err == nil && found && st.Tools["gadfly"] != "" {
-		path := filepath.Join(st.Tools["gadfly"], "gadfly")
-		if info, err := os.Stat(path); err == nil && !info.IsDir() {
-			return path
+		places = append(places, filepath.Join(st.Tools["gadfly"], "gadfly"))
+	}
+	if env.Settings.Lookup != nil {
+		if dir, set := env.Settings.Lookup("GADFLY_INSTALL_DIR"); set && dir != "" {
+			places = append(places, filepath.Join(settings.ExpandHome(dir, env.Settings.Home), "gadfly"))
 		}
 	}
-	return "gadfly"
+	if env.Settings.Home != "" {
+		places = append(places, filepath.Join(env.Settings.Home, ".local", "bin", "gadfly"))
+	}
+	for _, place := range places {
+		if program(place) {
+			return place, true
+		}
+	}
+	return "gadfly", false
+}
+
+// program reports whether a path is a file that can be run.
+func program(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir() && info.Mode()&0o111 != 0
 }
 
 // precheck is the precheck of each automation. The sweep's is gadfly's own: `gadfly sweep --check` says
