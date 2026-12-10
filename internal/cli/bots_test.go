@@ -199,8 +199,8 @@ func TestUpdateWarnsAndGoesOnPastDefaultsThatCannotBeRead(t *testing.T) {
 		botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
 		out, errOut, status := orcaBots(t, deps, args...)
 		want := "warning: the automations of gadfly-review were not looked at, because its defaults cannot be read: " +
-			"gadfly's flavor gives this bot's defaults, and cannot be read: `gadfly settings --format json` exited with status 3: error: the flavor acme is not there\n" +
-			"fix: run `gadfly flavor check`, which says what is wrong\n"
+			"gadfly's settings, which give this bot's defaults, cannot be read: `gadfly settings --format json` exited with status 3: error: the flavor acme is not there\n" +
+			"fix: run `gadfly settings`, which says what is wrong\n"
 		if status != 0 || errOut != want || len(d.Calls("orca")) != 0 {
 			t.Errorf("%q: status %d, stderr %q, orca asked %q\n%s", args, status, errOut, d.Calls("orca"), out)
 		}

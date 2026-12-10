@@ -75,10 +75,13 @@ func askGadfly(ctx context.Context, env bot.Env) gadflyAnswer {
 // readGadfly asks gadfly within flavorLimit, and within what is left of ctx: a precheck bounds it by its own time.
 func readGadfly(ctx context.Context, env bot.Env) gadflyAnswer {
 	const command = "`gadfly settings --format json`"
+	// gadfly resolves each of its keys for that command, and prints nothing when any one of them cannot be read,
+	// the bot's or another. So the error is gadfly's own first line, which names the key, and the fix is the
+	// command that says it in full, which a flavor's check would not when the key is no flavor's.
 	fail := func(why string) gadflyAnswer {
 		return gadflyAnswer{err: &bot.DefaultsUnreadable{
-			Msg: "gadfly's flavor gives this bot's defaults, and cannot be read: " + command + " " + why,
-			Fix: "run `gadfly flavor check`, which says what is wrong",
+			Msg: "gadfly's settings, which give this bot's defaults, cannot be read: " + command + " " + why,
+			Fix: "run `gadfly settings`, which says what is wrong",
 		}}
 	}
 	ctx, cancel := context.WithTimeout(ctx, flavorLimit)
