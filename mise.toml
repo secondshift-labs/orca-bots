@@ -1,7 +1,17 @@
 [tools]
+# Exact, unlike the tools below: both carry rule sets that gate a commit, and a new rule in a patch release would turn
+# the runner red while a developer who has not run `mise up` stays green. They are gadfly's and loupe's versions.
+actionlint = "1.7.12"
+# actionlint runs its shellcheck pass over run: blocks only where shellcheck exists.
+shellcheck = "0.11.0"
 go = "1.27.4"
 golangci-lint = "2"
+# Exact, and the version that release.yml runs: a config that passes here then passes in the release job, which
+# fails only after the tag exists.
+goreleaser = "2.19.0"
 lefthook = "2.2.2"
+node = "26"
+"npm:release-please" = "17.11.2"
 python = "3.15.2"
 
 # Inside the repository, orca-bots is the build of this worktree and not an installed release.
@@ -9,13 +19,17 @@ python = "3.15.2"
 _.path = ["{{config_root}}/dist"]
 
 [tasks.check]
-description = "Run the check of the skills' stubs, the Python tests, the Go checks and the linter"
+description = "Run the check of the versions, the check of the skills' stubs, the Python tests, the Go checks, the two linters, and the check of the release config"
 run = [
+  "python3 scripts/check_versions.py",
   "python3 scripts/skill_stubs.py",
   "python3 -m unittest discover -s tests -p '*_test.py'",
   "go vet ./...",
   "golangci-lint run",
   "go test ./...",
+  "shellcheck install.sh scripts/release.sh",
+  "actionlint",
+  "goreleaser check --quiet",
 ]
 
 # The build stamps two versions. The first is what git describe prints, so a build says what it came from: the
@@ -25,3 +39,7 @@ description = "Build dist/orca-bots from this worktree"
 run = '''
 CGO_ENABLED=0 go build -ldflags "-X github.com/secondshift-labs/orca-bots/internal/cli.version=$(git describe --tags --always --dirty) -X github.com/secondshift-labs/orca-bots/internal/cli.pluginVersion=$(python3 -c 'import json; print(json.load(open("package.json"))["version"])')" -o dist/orca-bots ./cmd/orca-bots
 '''
+
+[tasks.release]
+description = "Fast-forward main to the release pull request after the version check passes on it"
+run = "scripts/release.sh"

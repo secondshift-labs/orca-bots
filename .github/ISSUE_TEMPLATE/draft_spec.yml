@@ -1,0 +1,26 @@
+name: Draft spec
+description: A change or a new bot that is drafted but not scheduled. See CONTRIBUTING.md
+title: "Draft spec: "
+labels: [spec]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is wrong or missing today, and who it affects.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+      description: What orca-bots would do. For a new bot, its automations, schedules, prechecks and settings, if you have them.
+    validations:
+      required: true
+  - type: textarea
+    id: questions
+    attributes:
+      label: Open questions
+      description: What the spec still has to decide, and which Orca commands it needs.
+    validations:
+      required: false

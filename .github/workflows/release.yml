@@ -1,0 +1,139 @@
+name: release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  # Opens or updates the release pull request. When `mise run release` has fast-forwarded main to it, tags the
+  # release and creates its GitHub Release as a draft. The version check runs in `mise run release`, before main
+  # moves, so a release pull request MUST NOT be merged any other way. docs/releasing.md describes the flow.
+  release-please:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        id: release
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  # The check of ci.yml, on the release commit, before anything is built. It is a job of its own, with a token
+  # that only reads and with no environment: the tests, and the tools that mise installs for them, never run on
+  # the runner that holds the signing keys.
+  check:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  # release-please cuts the tag and a draft release with GITHUB_TOKEN, and a tag made with that token triggers no other
+  # workflow, so goreleaser runs here, gated on it. It builds the archives, adds them to the draft and publishes it.
+  goreleaser:
+    needs: [release-please, check]
+    if: needs.release-please.outputs.release_created == 'true'
+    runs-on: ubuntu-latest
+    # The signing secrets belong to this environment, which only deployments from main can use. As repository secrets, a
+    # workflow on any branch could read them.
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # goreleaser gets the token in its own step. Left in git's config, every step of the job could read it.
+          persist-credentials: false
+      # goreleaser creates and publishes a release of its own when it finds no draft by this name, which an immutable
+      # release would make permanent. docs/releasing.md says how to turn immutable releases on.
+      - env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          drafts="$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft and .name == env.TAG) | .id' | wc -l | tr -d ' ')"
+          [ "$drafts" = 1 ] || { echo "::error::want exactly one draft release named $TAG for goreleaser to publish, found $drafts"; exit 1; }
+      # A secret that does not exist expands to the empty string, which goreleaser's isEnvSet reads as unset. Without this
+      # step the job would sign nothing, publish, and leave an immutable release that docs/install.md calls signed. All
+      # five are checked because, with a valid certificate and empty notary fields, goreleaser signs, logs "will not try to
+      # notarize" and exits 0.
+      - env:
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+        run: |
+          set -euo pipefail
+          for name in MACOS_SIGN_P12 MACOS_SIGN_PASSWORD MACOS_NOTARY_ISSUER_ID MACOS_NOTARY_KEY_ID MACOS_NOTARY_KEY; do
+            [ -n "${!name}" ] || { echo "::error::$name is empty, so this release would not ship signed and notarized"; exit 1; }
+          done
+      # This job installs Go and goreleaser and nothing else. The version of Go is the one in go.mod, and no cache is
+      # restored, because a cache is written by other runs.
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # goreleaser is pinned by exact version: this step holds the signing and notary keys, which outlive the run.
+      # Nothing bumps that version. mise.toml pins the same one, so that a snapshot build and `goreleaser check` on a
+      # developer's machine run what the release runs, and tests/release_tools_test.py holds the two together. Move
+      # both deliberately, and run a snapshot build first.
+      - uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.19.0
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MACOS_SIGN_P12: ${{ secrets.MACOS_SIGN_P12 }}
+          MACOS_SIGN_PASSWORD: ${{ secrets.MACOS_SIGN_PASSWORD }}
+          MACOS_NOTARY_ISSUER_ID: ${{ secrets.MACOS_NOTARY_ISSUER_ID }}
+          MACOS_NOTARY_KEY_ID: ${{ secrets.MACOS_NOTARY_KEY_ID }}
+          MACOS_NOTARY_KEY: ${{ secrets.MACOS_NOTARY_KEY }}
+
+  # Attests each archive of the release, once goreleaser has published it. `orca-bots update` asks GitHub whether an
+  # archive's digest has an attestation, and then runs `gh attestation verify` on the archive, which wants build
+  # provenance that a workflow of this repository signed. GitHub offers attestations to a public repository.
+  #
+  # It is a job of its own. It holds no signing key and reads no secret of the release environment. And when it
+  # fails, it can be run again by itself: goreleaser cannot run a second time on a release that is published.
+  attest:
+    needs: [release-please, goreleaser]
+    # GitHub refuses an attestation from a private repository on this plan. A release that is cut before the
+    # repository is public gets none, and the job says so by being skipped, and not by failing on a release that
+    # is already published.
+    if: needs.release-please.outputs.release_created == 'true' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      # The archives come from the release, so what is attested is what a machine downloads. Each one is checked
+      # against the release's own checksums.txt first. That file also lists install.sh, so the archives' lines are
+      # taken out of it, and every archive that was downloaded MUST be one of them.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir dist --pattern '*.tar.gz' --pattern checksums.txt
+          cd dist
+          grep -E '\.tar\.gz$' checksums.txt > archives.txt || { echo "::error::checksums.txt of $TAG lists no archive"; exit 1; }
+          sha256sum --check --strict archives.txt
+          listed="$(wc -l < archives.txt | tr -d ' ')"
+          found="$(find . -maxdepth 1 -name '*.tar.gz' | wc -l | tr -d ' ')"
+          [ "$found" = "$listed" ] || { echo "::error::$TAG holds $found archives, and checksums.txt lists $listed"; ls -l; exit 1; }
+      # With a path as its subject and no predicate, the action writes SLSA build provenance for each file. It makes
+      # no storage record for a file, so it needs no artifact-metadata permission.
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/*.tar.gz

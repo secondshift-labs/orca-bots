@@ -1,0 +1,100 @@
+name: pages
+
+# Publishes install.sh at https://secondshift-labs.github.io/orca-bots/install.sh, which is what the install command
+# pipes into sh. docs/releasing.md says how to turn Pages on.
+on:
+  push:
+    branches: [main]
+    paths:
+      - install.sh
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+# Two jobs, and not one. The deploy step lists the run's artifacts once, and GitHub's list sometimes lags behind an
+# upload, by seconds and at times by more (actions/deploy-pages#451). As a step of the job that uploads, the deploy
+# ran some 30 milliseconds after the upload, and was sometimes told of no artifact. A job of its own starts seconds
+# later. It also runs again alone, with no second upload.
+jobs:
+  build:
+    # workflow_dispatch can name any ref, and this workflow publishes what people pipe into sh.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    steps:
+      # Every action here is pinned by sha. A moved tag would reach every curl install.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Only install.sh goes public at the Pages host.
+      - run: |
+          mkdir _site
+          cp install.sh _site/
+      # The artifact's name holds the attempt. A run that is started again keeps the artifacts of its earlier
+      # attempts, and the deploy step refuses two of one name.
+      - id: name
+        run: echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+          name: ${{ steps.name.outputs.artifact }}
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    # This job checks nothing out, so it reads no content.
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url || steps.retry_1.outputs.page_url || steps.retry_2.outputs.page_url || steps.retry_3.outputs.page_url }}
+    steps:
+      # It stops the job, with a line that says so, where Pages is not turned on.
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      # The deploy is tried at once, and tried again after 5, 20 and 60 seconds where it fails: the list can still
+      # be behind when this job starts. No wait comes before the first try, so a run whose artifact is listed loses
+      # no time. A question to GitHub's API about the artifact is no test of this: the API lists an artifact that
+      # the deploy step's own list does not hold yet (renovatebot/renovate#48395). Closing actions/deploy-pages#451
+      # changes nothing here, because the action is pinned: look at the retries again when the pin moves to a
+      # release that mends it.
+      #
+      # The name is the one that the build job of this attempt, or of the attempt that this job runs again
+      # after, gave its artifact.
+      - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 5
+      - id: retry_1
+        if: steps.deployment.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
+      - if: steps.retry_1.outcome == 'failure'
+        run: sleep 20
+      - id: retry_2
+        if: steps.retry_1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
+      - if: steps.retry_2.outcome == 'failure'
+        run: sleep 60
+      # The last try fails the job where it fails.
+      - id: retry_3
+        if: steps.retry_2.outcome == 'failure'
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact }}
