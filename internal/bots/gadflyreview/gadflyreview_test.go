@@ -471,6 +471,23 @@ func TestThePrecheckPathOfTheFileHoldsWhenGadflysSettingsCannotBeRead(t *testing
 	}
 }
 
+// Orca gives a precheck a short PATH, with no gadfly on it. The precheck adds the recorded folders, and gadfly is
+// then found there: a gadfly that was not found before is asked again, and its flavor's defaults hold.
+func TestAGadflyThatWasNotFoundIsAskedAgainOnceThePathHasIt(t *testing.T) {
+	m := newMachine(t)
+	m.gadflyAnswers(t, map[string][2]any{"bot.name": {"Flavor Bot", "flavor acme"}})
+	elsewhere := m.d
+	t.Setenv("PATH", t.TempDir())
+	// setup found orca there, and no gadfly yet.
+	if err := WriteState(m.env.Settings, State{Tools: map[string]string{"orca": elsewhere.Path()}}); err != nil {
+		t.Fatal(err)
+	}
+	bot.ExtendPath(context.Background(), spec, m.env)
+	if c, err := bot.Load(context.Background(), spec, m.env); err != nil || c.Name != "Flavor Bot" {
+		t.Errorf("the name = %q, %v; want the flavor's", c.Name, err)
+	}
+}
+
 func TestDoctorAsksGadflyWhatTheSweepNeeds(t *testing.T) {
 	m := newMachine(t)
 	m.d.Add("gadfly",
