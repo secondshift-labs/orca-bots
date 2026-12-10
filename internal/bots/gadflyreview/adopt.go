@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -104,14 +105,15 @@ func takenOver(env bot.Env) bool {
 	return found || err != nil
 }
 
-// moved is what the stub of a gadfly that handed the bot to orca-bots prints, for each `gadfly bot` command.
-const moved = "moved to orca-bots"
+// unknownBot is gadfly's own line, on stderr with the status 2, for a command that it does not have. A gadfly that
+// dropped `gadfly bot` answers the probe so, and nothing else is taken as a sign that gadfly let the bot go.
+const unknownBot = `error: unknown command "bot" for "gadfly"`
 
 // letGo refuses while the installed gadfly still manages the bot. It asks `gadfly bot print sweep`, which a
-// gadfly 4 answers with the sweep's steps, and which reads and writes nothing else there. A gadfly that handed
-// the bot over answers with its stub, which says that the bot moved to orca-bots, or knows no `gadfly bot` at
-// all, and exits 2 for that. gadfly's version is no sign: a build of gadfly from a clone says the version of the
-// last tag, which is a 4 until the release that drops the bot.
+// gadfly 4 answers with the sweep's steps, and which reads and writes nothing else there. A gadfly that dropped
+// the bot knows no `gadfly bot`: it exits 2, with gadfly's own line for an unknown command on stderr. Only that
+// answer goes on, and any other refuses. gadfly's version is no sign: a build of gadfly from a clone says the
+// version of the last tag, which is a 4 until the release that drops the bot.
 //
 // gadfly is looked for on PATH, where its installer puts it, and in the prechecks of its own automations: a
 // gadfly 4 off the PATH of this shell still rewrites the automations from the shell of the daily run. With
@@ -138,7 +140,7 @@ func letGo(ctx context.Context, env bot.Env) error {
 	switch {
 	case err != nil:
 		return &bot.Refusal{Msg: "orca-bots cannot tell whether gadfly still manages this bot: " + command + " did not answer: " + err.Error() + "; update gadfly first", Fix: fix}
-	case strings.Contains(string(res.Stdout)+string(res.Stderr), moved), res.Status == 2:
+	case res.Status == 2 && slices.Contains(strings.Split(strings.ReplaceAll(string(res.Stderr), "\r\n", "\n"), "\n"), unknownBot):
 		return nil
 	case res.Status == 0:
 		return &bot.Refusal{Msg: "gadfly still manages this bot with `gadfly bot`, and its update would rewrite what orca-bots writes; update gadfly first", Fix: fix}

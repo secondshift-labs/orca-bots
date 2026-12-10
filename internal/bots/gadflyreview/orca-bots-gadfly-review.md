@@ -66,7 +66,7 @@ A value comes from orca-bots' settings file first. Where the file does not set a
 gadfly 4's `gadfly bot` finds the bot's automations by their names, and its `gadfly update` rewrites them to gadfly's wording. So orca-bots starts to manage the bot only once the installed gadfly has let it go. The first `orca-bots gadfly-review setup` or `update` on a machine, while orca-bots has no record of the bot, asks `gadfly bot print sweep` first:
 
 - A gadfly that prints the sweep's steps still has `gadfly bot`. The command refuses, exits `1`, and says to update gadfly first. It writes nothing and asks Orca nothing.
-- A gadfly whose answer says that the bot moved to orca-bots, and a gadfly with no `bot` command, which exits `2`, let the command go on.
+- A gadfly with no `bot` command lets the command go on: it exits `2`, and says `error: unknown command "bot" for "gadfly"`, exactly.
 - orca-bots looks for gadfly on `PATH`, then where gadfly's installer puts it, the folder of `GADFLY_INSTALL_DIR` or `~/.local/bin`, then in the prechecks of gadfly's own automations in Orca. A machine where none of them has gadfly goes on only when gadfly's record of the bot is not there either. With the record there, the command refuses, and says to put gadfly on `PATH`: a gadfly 4 off this shell's `PATH` would still rewrite the automations at each daily run.
 - Any other answer is one that orca-bots cannot read, and it refuses as for a gadfly that still has `gadfly bot`.
 
@@ -94,6 +94,7 @@ Once orca-bots has its record, it manages the bot. A gadfly that brought `gadfly
 | `status` says that a program is no longer where a precheck looks for it | `orca-bots gadfly-review update` records where it is now, or set `gadfly-review.precheckPath`. |
 | The sweep's runs are all skipped | Run `orca-bots gadfly-review precheck sweep`: it prints what `gadfly sweep --check` says. |
 | `doctor` has a gap on `gadfly-review/gadfly-doctor` | Run `gadfly doctor --for gadfly-review-batch`, and mend what it says. |
+| Each run of an automation fails with `unknown command "bot" for "gadfly"` | gadfly was updated to a release without `gadfly bot`, and the automations still hold gadfly's prompts. Run `orca-bots gadfly-review update` right away: it takes the bot over and rewrites them. |
 | `setup` or `update` says that gadfly still manages this bot | Update gadfly to a release that hands the bot to orca-bots, and run it again. Until then the bot stays `gadfly bot`'s. |
 | A command that says that gadfly's settings cannot be read | Run `gadfly settings`, and mend the setting or the flavor that it names. Until then the bot's commands stop, so that none of them writes the built-in values over the flavor's. |
 | A setup that says the project folder holds files | Set `gadfly-review.projectFolder` to another folder, or move the files. |
