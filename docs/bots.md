@@ -20,11 +20,11 @@ A bot's package is `internal/bots/<name>/`, with a function `Spec() *bot.Spec`. 
 
 | Field | What it is | Needed |
 |---|---|---|
-| `ID` | The bot's command, the group of its settings and the name of its state file. Lower-case letters, digits and dashes. It MUST NOT be the name of a command of orca-bots. | yes |
+| `ID` | The bot's command, the group of its settings and the name of its state file. Lower-case letters, digits and dashes. It MUST NOT be the name of a command of orca-bots, which `bot.Commands` lists and `Check` refuses. | yes |
 | `Summary`, `Notes` | One line for `orca-bots bots` and the help, and the bot's own lines of its command's help. | `Summary` |
 | `Name` | The default name of the bot in Orca. | yes |
 | `Project`, `ProjectFolder` | The Orca project that the bot's work nests under, and the folder that `setup` makes it in. Both or neither. | no |
-| `Automations` | Each kind of automation: its kind, its default name and schedule, and its steps, the text that `print <kind>` gives. | at least one |
+| `Automations` | Each kind of automation: its kind, its default name and schedule, and its steps, the text that `print <kind>` gives. A kind is not `setup` or `bot`. | at least one |
 | `Describe`, `SetupSteps` | What the owner gives the bot as its description in Orca, and how to make the bot in Orca's app, which `print setup` gives. | yes |
 | `Image`, `ImageName` | The bot's picture, a PNG, and the file name that the texts suggest. Both or neither. | no |
 | `Tools` | The programs whose folders the state records, for the prechecks' short `PATH`. | no |

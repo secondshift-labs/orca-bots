@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -251,6 +252,12 @@ func TestNoBotOfTheRegistryTakesTheNameOfACommand(t *testing.T) {
 	for _, s := range (Deps{}).bots() {
 		if builtIn[s.ID] {
 			t.Errorf("the bot %s has the name of a command of orca-bots", s.ID)
+		}
+	}
+	// Spec.Check refuses each of these names, from its own list, which has to hold every one.
+	for name := range builtIn {
+		if !slices.Contains(bot.Commands, name) {
+			t.Errorf("bot.Commands lacks %s, a command of orca-bots", name)
 		}
 	}
 }
