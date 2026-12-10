@@ -103,6 +103,12 @@ func (o OS) Capture(ctx context.Context, c Cmd) (Result, error) {
 	if limit <= 0 {
 		limit = DefaultLimit
 	}
+	// The time that the child has is its limit, or less where the caller's own deadline comes first. A timeout
+	// says that time, and not a limit that the child never reached.
+	had := limit
+	if deadline, ok := ctx.Deadline(); ok && time.Until(deadline) < limit {
+		had = max(time.Until(deadline), 0).Round(100 * time.Millisecond)
+	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 
@@ -145,7 +151,7 @@ func (o OS) Capture(ctx context.Context, c Cmd) (Result, error) {
 		return res, fmt.Errorf("%s: %w: more than %d bytes", c.Name, ErrOutput, c.MaxOutput)
 	}
 	if ctx.Err() == context.DeadlineExceeded {
-		return res, fmt.Errorf("%s: %w after %s", c.Name, ErrTimeout, limit)
+		return res, fmt.Errorf("%s: %w after %s", c.Name, ErrTimeout, had)
 	}
 	status, err := exitStatus(err)
 	if err != nil {

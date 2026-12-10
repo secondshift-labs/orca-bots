@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -33,6 +34,23 @@ func TestCaptureReportsAMissingProgram(t *testing.T) {
 	_, err := OS{}.Capture(context.Background(), Cmd{Name: "orca-bots-no-such-program"})
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("err = %v, want ErrNotFound", err)
+	}
+}
+
+// A caller's own deadline can end a child before the command's limit does, as a precheck's does. The error then
+// says the time that the child had, and not the limit that it never reached.
+func TestATimeoutSaysTheTimeThatPassed(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	_, err := OS{}.Capture(ctx, Cmd{Name: "sh", Args: []string{"-c", "sleep 30"}, Limit: 20 * time.Second})
+	// The time is said to a tenth of a second, and the call itself spends a little of it.
+	if !errors.Is(err, ErrTimeout) || strings.Contains(err.Error(), "20s") || !regexp.MustCompile(`after [23]00ms$`).MatchString(err.Error()) {
+		t.Errorf("err = %v, want a timeout after 300ms", err)
+	}
+	// The command's own limit is still said as it is.
+	_, err = OS{}.Capture(context.Background(), Cmd{Name: "sh", Args: []string{"-c", "sleep 30"}, Limit: 200 * time.Millisecond})
+	if !errors.Is(err, ErrTimeout) || !strings.HasSuffix(err.Error(), "after 200ms") {
+		t.Errorf("err = %v, want a timeout after 200ms", err)
 	}
 }
 

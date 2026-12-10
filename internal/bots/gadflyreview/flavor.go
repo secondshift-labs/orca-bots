@@ -33,14 +33,17 @@ type row struct {
 
 // asked keeps gadfly's answer for the length of the process, by the settings file that it was asked for: one
 // command reads the bot's settings more than once, and the takeover reads them too. A gadfly that was not found is
-// not kept: a precheck adds folders to its short PATH, and finds gadfly there after it looked once.
+// not kept: a precheck adds folders to its short PATH, and finds gadfly there after it looked once. Nor is a
+// question that the caller's own time cut short: a later read with time of its own asks again.
 var asked sync.Map
 
 // gadflyAnswer is gadfly's answer: the bot.* rows of `gadfly settings --format json`, or why they cannot be read.
 // missing says that there is no gadfly to ask.
+// cut says that the caller's own time ended the question, such as a precheck's: the answer is no gadfly's.
 type gadflyAnswer struct {
 	rows    map[string]row
 	missing bool
+	cut     bool
 	err     error
 }
 
@@ -81,7 +84,7 @@ func askGadfly(ctx context.Context, env bot.Env) gadflyAnswer {
 		return cached.(gadflyAnswer)
 	}
 	answer := readGadfly(ctx, env)
-	if !answer.missing {
+	if !answer.missing && !answer.cut {
 		asked.Store(key, answer)
 	}
 	return answer
@@ -89,6 +92,7 @@ func askGadfly(ctx context.Context, env bot.Env) gadflyAnswer {
 
 // readGadfly asks gadfly within flavorLimit, and within what is left of ctx: a precheck bounds it by its own time.
 func readGadfly(ctx context.Context, env bot.Env) gadflyAnswer {
+	caller := ctx
 	const command = "`gadfly settings --format json`"
 	// gadfly resolves each of its keys for that command, and prints nothing when any one of them cannot be read,
 	// the bot's or another. So the error is gadfly's own first line, which names the key, and the fix is the
@@ -106,7 +110,9 @@ func readGadfly(ctx context.Context, env bot.Env) gadflyAnswer {
 	case errors.Is(err, proc.ErrNotFound):
 		return gadflyAnswer{rows: map[string]row{}, missing: true}
 	case err != nil:
-		return fail("did not answer: " + err.Error())
+		answer := fail("did not answer: " + err.Error())
+		answer.cut = caller.Err() != nil
+		return answer
 	case res.Status != 0:
 		why := fmt.Sprintf("exited with status %d", res.Status)
 		if line, _, _ := strings.Cut(strings.TrimSpace(string(res.Stderr)), "\n"); line != "" {
