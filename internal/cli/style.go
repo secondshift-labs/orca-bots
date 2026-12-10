@@ -25,6 +25,13 @@ func (d Deps) warn(format string, args ...any) {
 	flush()
 }
 
+// fix prints a `fix:` line on stderr, for the warning before it.
+func (d Deps) fix(text string) {
+	stderr, flush := painted(d.Stderr, d.styleFor(d.StderrIsTerminal), paintLabel)
+	_, _ = fmt.Fprintf(stderr, "fix: %s\n", text)
+	flush()
+}
+
 // painted returns a writer that colors each whole line with paint before it reaches w, and a function that
 // writes out a last line that had no end. With color off it returns w itself.
 func painted(w io.Writer, st style.Style, paint func(st style.Style, line string) string) (io.Writer, func()) {

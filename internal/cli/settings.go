@@ -38,10 +38,10 @@ func (d Deps) defaults() settings.Defaults {
 		}
 		// The settings are shown all the same, and the line says why the bot's keys show no default of its own.
 		give, err := s.Defaults(d.botEnv())
-		var refusal *bot.Refusal
+		var unreadable *bot.DefaultsUnreadable
 		switch {
-		case errors.As(err, &refusal) && refusal.Fix != "":
-			d.warn("%s: %s; %s", s.ID, refusal.Msg, refusal.Fix)
+		case errors.As(err, &unreadable) && unreadable.Fix != "":
+			d.warn("%s: %s; %s", s.ID, unreadable.Msg, unreadable.Fix)
 			continue
 		case err != nil:
 			d.warn("%s: %s", s.ID, err)

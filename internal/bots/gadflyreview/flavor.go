@@ -68,7 +68,7 @@ func askFlavor(env bot.Env) flavorAnswer {
 func readFlavor(env bot.Env) flavorAnswer {
 	const command = "`gadfly settings --format json`"
 	fail := func(why string) flavorAnswer {
-		return flavorAnswer{err: &bot.Refusal{
+		return flavorAnswer{err: &bot.DefaultsUnreadable{
 			Msg: "gadfly's flavor gives this bot's defaults, and cannot be read: " + command + " " + why,
 			Fix: "run `gadfly flavor check`, which says what is wrong",
 		}}
