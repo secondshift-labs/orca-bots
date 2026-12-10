@@ -188,6 +188,25 @@ func TestUpdateLeavesABotThatOrcaBotsDidNotSetUp(t *testing.T) {
 	}
 }
 
+// gadfly's own update warns and goes on when its flavor cannot be read: the binary and the plugin did install,
+// and the fault is in gadfly's settings. orca-bots' does too. It still skips the bot's step, so that no built-in
+// value takes the place of the flavor's, and says why with the fix, which the daily run reports.
+func TestUpdateWarnsAndGoesOnPastDefaultsThatCannotBeRead(t *testing.T) {
+	for _, args := range [][]string{{"update"}, {"update", "--finish"}} {
+		deps, d, target := updateMachine(t, "0.5.0", "0.5.0")
+		managed(t, deps)
+		d.Add("gadfly", standin.Answer{When: []string{"settings", "--format", "json"}, Stderr: "error: the flavor acme is not there\n", Status: 3})
+		botOrca(d, botAutomation("an older sentence", target+" gadfly-review precheck sweep"))
+		out, errOut, status := orcaBots(t, deps, args...)
+		want := "warning: the automations of gadfly-review were not looked at, because its defaults cannot be read: " +
+			"gadfly's flavor gives this bot's defaults, and cannot be read: `gadfly settings --format json` exited with status 3: error: the flavor acme is not there\n" +
+			"fix: run `gadfly flavor check`, which says what is wrong\n"
+		if status != 0 || errOut != want || len(d.Calls("orca")) != 0 {
+			t.Errorf("%q: status %d, stderr %q, orca asked %q\n%s", args, status, errOut, d.Calls("orca"), out)
+		}
+	}
+}
+
 func TestUpdateEndsWithEachBotsUpdate(t *testing.T) {
 	edits := func(d *standin.Dir) (n int) {
 		for _, call := range d.Calls("orca") {

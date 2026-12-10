@@ -21,6 +21,7 @@ Orca keeps two short strings for each automation, its prompt and its precheck. T
 - `Sentence(prompt, rest)` reports whether a prompt is "Run `<path><rest>` and follow what it prints.", for a bot's `Adopts`. [bot.go:Sentence]
 - `State{Version, Bot, Automations, Tools}`, with `ReadState`, `WriteState`, `StatePath` and `NewState`, is `<id>.json` in orca-bots' state folder. [state.go:State] [state.go:ReadState] [state.go:WriteState] [state.go:StatePath] [state.go:NewState]
 - `*Refusal{Msg, Fix}` is a step that a command will not do, with what to do in its place. [bot.go:Refusal]
+- `*DefaultsUnreadable{Msg, Fix}` is a source of a bot's defaults that is there and cannot be read, with what mends it. `Settings`, `Load` and each command that reads the settings return it. [bot.go:DefaultsUnreadable]
 
 ## Invariants
 
@@ -39,7 +40,7 @@ Orca keeps two short strings for each automation, its prompt and its precheck. T
 - **A precheck finds its programs.** Orca gives a precheck a short `PATH`. `ExtendPath` adds, after the process's own `PATH`, the folders of the setting `<id>.precheckPath`, or the folders that `Setup` and `Update` recorded for the spec's `Tools`, and sets the process's `PATH`, so that each program that the check starts has them too. [bot.go:PrecheckPath] [bot.go:ExtendPath] [bot.go:recordTools] [../bots/gadflyreview/engine_test.go:TestThePrecheckPathIsTheSettingOrElseTheRecordedFolders]
 - **Another program's record is taken over once.** On the first `Setup` or `Update`, when orca-bots has no state for the bot, the spec's `Adopt` runs. An error of `Adopt` stops that command before it asks Orca anything, so the next `Setup` or `Update` runs `Adopt` again. [bot.go:adopt] [../bots/gadflyreview/gadflyreview_test.go:TestTheFirstSetupOrUpdateWaitsUntilGadflyLetsTheBotGo]
 - **`Print` and `WriteImage` ask Orca nothing.** A bot reads `print` at each run, and the image is handed to the owner, who chooses it in Orca's app. An image file that is there is left as it is. [bot.go:Print] [bot.go:WriteImage] [../bots/gadflyreview/engine_test.go:TestTheBotsImageIsWrittenToANewFileAndSetsNothingInOrca] [../bots/gadflyreview/engine_test.go:TestPrintGivesEachTextWithTheSettingsValuesInPlace]
-- **A bot's defaults that cannot be read stop its commands.** Without them, `Update` would compare the automations with the built-in values and write those over the ones that the defaults set. [bot.go:Settings] [spec.go:Defaults]
+- **A bot's defaults that cannot be read stop its commands.** Without them, `Update` would compare the automations with the built-in values and write those over the ones that the defaults set. `Settings` gives any error of `Defaults` as a `*DefaultsUnreadable`. [bot.go:Settings] [spec.go:Defaults] [bot.go:DefaultsUnreadable]
 - **The state file is written whole,** through a temporary file in the same folder. [state.go:WriteState]
 
 ## Side Effects

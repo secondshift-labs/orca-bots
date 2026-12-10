@@ -30,12 +30,16 @@ func (d Deps) botEnv() bot.Env {
 	}
 }
 
-// botError gives a kind to an error of the bot package: a refusal exits 1 with its two lines, a setting that
-// cannot be read is the settings' own error, and anything else is a fault.
+// botError gives a kind to an error of the bot package: a refusal and defaults that cannot be read exit 1 with
+// their two lines, a setting that cannot be read is the settings' own error, and anything else is a fault.
 func botError(err error) error {
 	var refusal *bot.Refusal
 	if errors.As(err, &refusal) {
 		return refused(refusal.Msg, refusal.Fix)
+	}
+	var unreadable *bot.DefaultsUnreadable
+	if errors.As(err, &unreadable) {
+		return refused(unreadable.Msg, unreadable.Fix)
 	}
 	return settingsError(err)
 }

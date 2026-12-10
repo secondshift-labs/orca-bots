@@ -56,8 +56,9 @@ type Spec struct {
 	Words func(env Env, c Config) map[string]string
 	// Defaults gives the bot's settings values below the settings file's and above the built-in ones, with the
 	// source of each: the defaults that a gadfly flavor sets, for the gadfly review bot. An error says that the
-	// source is there and cannot be read: the bot's commands then stop, so that none of them writes the built-in
-	// values over the ones that the source sets. It may be nil.
+	// source is there and cannot be read, and is a *DefaultsUnreadable, which Settings makes of any other: the
+	// bot's commands then stop, so that none of them writes the built-in values over the ones that the source
+	// sets. It may be nil.
 	Defaults func(env Env) (settings.Defaults, error)
 	// Adopts reports whether a prompt is one that another program wrote for a kind of this bot's
 	// automations, which this bot takes over. It may be nil.

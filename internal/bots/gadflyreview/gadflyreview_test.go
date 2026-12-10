@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -361,7 +362,10 @@ func TestAFlavorThatCannotBeReadStopsTheBotsCommands(t *testing.T) {
 		m.d.Add("gadfly", answer)
 		m.d.Add("orca", standin.Answer{Stdout: ok(`{"bots":[]}`)})
 		_, err := bot.Load(spec, m.env)
-		refusal := refusalOf(t, err)
+		var refusal *bot.DefaultsUnreadable
+		if !errors.As(err, &refusal) {
+			t.Fatalf("%s: err = %v, want defaults that cannot be read", name, err)
+		}
 		if !strings.HasPrefix(refusal.Msg, "gadfly's flavor gives this bot's defaults, and cannot be read: `gadfly settings --format json` "+name) ||
 			refusal.Fix != "run `gadfly flavor check`, which says what is wrong" {
 			t.Errorf("%s: %q, fix %q", name, refusal.Msg, refusal.Fix)
@@ -422,6 +426,10 @@ func TestTheSpecIsWhole(t *testing.T) {
 	text, err := Print(m.env, Daily)
 	if err != nil || !strings.Contains(text, "Run the second one even when the first one fails.") || !strings.Contains(text, "`"+binary+" update`") {
 		t.Errorf("the daily steps: %v\n%s", err, text)
+	}
+	// Both updates warn and go on past a flavor that cannot be read, so the report names each warning and its fix.
+	if !strings.Contains(text, "report each line of either that starts with `warning:`, with the `fix:` line that follows it") {
+		t.Errorf("the daily steps report no warning:\n%s", text)
 	}
 	// The bot's skill is named after it.
 	if !strings.HasPrefix(spec.Guide, "---\nname: orca-bots-"+ID+"\n") {

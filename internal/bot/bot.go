@@ -57,6 +57,17 @@ type Refusal struct {
 
 func (r *Refusal) Error() string { return r.Msg }
 
+// DefaultsUnreadable is a source of a bot's defaults that is there and cannot be read, such as a gadfly flavor
+// that gadfly cannot read, with what mends it. The bot's own commands stop on it, so that none of them compares
+// the automations with the built-in values, or writes those over the ones that the source sets. The last step of
+// `orca-bots update` warns and goes on past it: the binary and the plugin did install.
+type DefaultsUnreadable struct {
+	Msg string
+	Fix string
+}
+
+func (e *DefaultsUnreadable) Error() string { return e.Msg }
+
 // Config is what the commands read of a bot's settings, with the path of the binary that runs.
 type Config struct {
 	// Name is the bot's name in Orca, and Project and ProjectFolder its project, which have no text for a bot
@@ -79,6 +90,10 @@ func Settings(s *Spec, env Env) (*settings.Settings, error) {
 	if s.Defaults != nil {
 		defaults, err := s.Defaults(env)
 		if err != nil {
+			var unreadable *DefaultsUnreadable
+			if !errors.As(err, &unreadable) {
+				err = &DefaultsUnreadable{Msg: err.Error()}
+			}
 			return nil, err
 		}
 		set.Under(defaults)

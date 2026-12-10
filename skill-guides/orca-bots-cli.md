@@ -149,6 +149,8 @@ For the plugin, `update` acts on each harness on `PATH`, or on the ones that `up
 
 - `0` when it installed a release, or had nothing newer to install.
 - `1` when it refused, when another update held the lock past the wait, when the plugin was not installed in a harness, or when a bot's automations were not brought up to date. The binary stays in the last two cases.
+
+A bot whose defaults cannot be read, such as the gadfly review bot with a gadfly flavor that gadfly cannot read, is no failure of the update. Its last step prints a `warning:` line that says why, and the `fix:` line under it, leaves that bot's automations as they are, and goes on: the binary and the plugin did install. So does gadfly's own update.
 - `2` for wrong arguments.
 - `3` for a fault, such as a download that failed, or a new binary that failed where it was installed.
 
