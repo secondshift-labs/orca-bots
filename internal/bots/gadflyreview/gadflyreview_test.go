@@ -293,13 +293,95 @@ func TestTheFirstSetupOrUpdateWaitsUntilGadflyLetsTheBotGo(t *testing.T) {
 		}
 	}
 
-	// With no gadfly on PATH, no gadfly manages the bot.
+	// A machine with no gadfly and no record of gadfly's has nothing that manages the bot.
 	m := newMachine(t)
 	m.d = standin.Only(t)
-	m.gadflyBotJSON(`{"version":1,"bot":"Gadfly Reviewer","automations":{},"tools":{}}`)
 	m.orca(theBot, "", "")
-	if _, err := Update(context.Background(), m.env); err != nil || !strings.Contains(m.out.String(), "took over gadfly's record") {
-		t.Errorf("no gadfly: err %v, stdout %q", err, m.out)
+	if _, err := Update(context.Background(), m.env); err != nil {
+		t.Errorf("no gadfly and no record: err %v, stdout %q", err, m.out)
+	}
+}
+
+// gadfly4 writes a gadfly 4 into a folder that is not on PATH: it still has `gadfly bot`, and its flavor sets no
+// default.
+func gadfly4(t *testing.T, dir string) string {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "gadfly")
+	text := "#!/bin/sh\ncase \"$1 $2\" in\n\"bot print\") echo 'Start one Orca worker in the project code-reviews.' ;;\n\"settings --format\") echo '{}' ;;\n*) exit 97 ;;\nesac\n"
+	if err := os.WriteFile(path, []byte(text), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A gadfly 4 that is installed but is not on the PATH of the shell that runs setup or update still manages the
+// bot, and its `gadfly update` would rewrite the automations. So the probe looks for gadfly where its installer
+// puts it and where gadfly's own automations run it, and a machine with gadfly's record and no gadfly found
+// refuses: nothing there says that gadfly let the bot go.
+func TestTheProbeFindsAGadflyThatIsNotOnPath(t *testing.T) {
+	refused := func(t *testing.T, m *machine, what string) *Refusal {
+		t.Helper()
+		_, err := Update(context.Background(), m.env)
+		var refusal *Refusal
+		if !errors.As(err, &refusal) {
+			t.Errorf("%s: err %v, want a refusal; stdout %q", what, err, m.out)
+			return nil
+		}
+		if _, found, _ := ReadState(m.env.Settings); found || len(m.calls()) > 1 {
+			t.Errorf("%s: state written %v, orca asked %q", what, found, m.calls())
+		}
+		return refusal
+	}
+	record := `{"version":1,"bot":"Gadfly Reviewer","automations":{"sweep":"auto-1"},"tools":{}}`
+	gadflys := "Run `/opt/gadfly/bin/gadfly bot print sweep` and follow what it prints."
+
+	// In ~/.local/bin, where gadfly's installer puts it by default.
+	m := newMachine(t)
+	m.d = standin.Only(t)
+	m.gadflyBotJSON(record)
+	gadfly4(t, filepath.Join(m.home, ".local", "bin"))
+	m.orca(theBot, "", "")
+	if r := refused(t, m, "~/.local/bin"); r != nil && !strings.HasPrefix(r.Msg, "gadfly still manages this bot") {
+		t.Errorf("~/.local/bin: %q", r.Msg)
+	}
+
+	// In the folder that GADFLY_INSTALL_DIR names.
+	m = newMachine(t)
+	m.d = standin.Only(t)
+	m.gadflyBotJSON(record)
+	dir := filepath.Join(t.TempDir(), "tools")
+	gadfly4(t, dir)
+	m.env.Settings.Lookup = func(name string) (string, bool) {
+		if name == "GADFLY_INSTALL_DIR" {
+			return dir, true
+		}
+		return "", false
+	}
+	m.orca(theBot, "", "")
+	if r := refused(t, m, "GADFLY_INSTALL_DIR"); r != nil && !strings.HasPrefix(r.Msg, "gadfly still manages this bot") {
+		t.Errorf("GADFLY_INSTALL_DIR: %q", r.Msg)
+	}
+
+	// In the precheck of one of gadfly's own automations.
+	m = newMachine(t)
+	m.d = standin.Only(t)
+	m.gadflyBotJSON(record)
+	path := gadfly4(t, filepath.Join(t.TempDir(), "elsewhere"))
+	m.orca(theBot, "", automation("auto-1", "gadfly review sweep", "bot-1", gadflys, path+" sweep --check", true))
+	if r := refused(t, m, "a precheck"); r != nil && !strings.HasPrefix(r.Msg, "gadfly still manages this bot") {
+		t.Errorf("a precheck: %q", r.Msg)
+	}
+
+	// Nowhere: with gadfly's record there, nothing says that gadfly let the bot go.
+	m = newMachine(t)
+	m.d = standin.Only(t)
+	m.gadflyBotJSON(record)
+	m.orca(theBot, "", automation("auto-1", "gadfly review sweep", "bot-1", gadflys, "/opt/gadfly/bin/gadfly sweep --check", true))
+	if r := refused(t, m, "no gadfly"); r != nil && r.Fix != "put gadfly on PATH, or install it, since the bot's sweep runs it, and run this again" {
+		t.Errorf("no gadfly: %q, fix %q", r.Msg, r.Fix)
 	}
 }
 

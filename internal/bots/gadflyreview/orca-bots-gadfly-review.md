@@ -66,7 +66,8 @@ A value comes from orca-bots' settings file first. Where the file does not set a
 gadfly 4's `gadfly bot` finds the bot's automations by their names, and its `gadfly update` rewrites them to gadfly's wording. So orca-bots starts to manage the bot only once the installed gadfly has let it go. The first `orca-bots gadfly-review setup` or `update` on a machine, while orca-bots has no record of the bot, asks `gadfly bot print sweep` first:
 
 - A gadfly that prints the sweep's steps still has `gadfly bot`. The command refuses, exits `1`, and says to update gadfly first. It writes nothing and asks Orca nothing.
-- A gadfly whose answer says that the bot moved to orca-bots, a gadfly with no `bot` command, which exits `2`, and a machine with no gadfly let the command go on.
+- A gadfly whose answer says that the bot moved to orca-bots, and a gadfly with no `bot` command, which exits `2`, let the command go on.
+- orca-bots looks for gadfly on `PATH`, then where gadfly's installer puts it, the folder of `GADFLY_INSTALL_DIR` or `~/.local/bin`, then in the prechecks of gadfly's own automations in Orca. A machine where none of them has gadfly goes on only when gadfly's record of the bot is not there either. With the record there, the command refuses, and says to put gadfly on `PATH`: a gadfly 4 off this shell's `PATH` would still rewrite the automations at each daily run.
 - Any other answer is one that orca-bots cannot read, and it refuses as for a gadfly that still has `gadfly bot`.
 
 `orca-bots update` never starts this on its own: its last step updates only a bot that orca-bots already has a record of. The daily automation and an update in the background leave a bot that gadfly still manages alone.

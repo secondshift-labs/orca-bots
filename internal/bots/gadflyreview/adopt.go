@@ -9,8 +9,10 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/secondshift-labs/orca-bots/internal/bot"
+	"github.com/secondshift-labs/orca-bots/internal/orca"
 	"github.com/secondshift-labs/orca-bots/internal/proc"
 	"github.com/secondshift-labs/orca-bots/internal/settings"
 )
@@ -108,16 +110,32 @@ const moved = "moved to orca-bots"
 // letGo refuses while the installed gadfly still manages the bot. It asks `gadfly bot print sweep`, which a
 // gadfly 4 answers with the sweep's steps, and which reads and writes nothing else there. A gadfly that handed
 // the bot over answers with its stub, which says that the bot moved to orca-bots, or knows no `gadfly bot` at
-// all, and exits 2 for that. A machine with no gadfly has nothing that manages the bot. gadfly's version is no
-// sign: a build of gadfly from a clone says the version of the last tag, which is a 4 until the release that
-// drops the bot.
+// all, and exits 2 for that. gadfly's version is no sign: a build of gadfly from a clone says the version of the
+// last tag, which is a 4 until the release that drops the bot.
+//
+// gadfly is looked for on PATH, where its installer puts it, and in the prechecks of its own automations: a
+// gadfly 4 off the PATH of this shell still rewrites the automations from the shell of the daily run. With
+// none found, only a machine with no record of gadfly's bot goes on.
 func letGo(ctx context.Context, env bot.Env) error {
 	const command = "`gadfly bot print sweep`"
 	const fix = "update gadfly to a release that hands the bot to orca-bots, and run this again"
-	res, err := env.Run.Capture(ctx, proc.Cmd{Name: gadflyPath(env), Args: []string{"bot", "print", Sweep}, Limit: flavorLimit})
+	path, found := findGadfly(env)
+	if !found {
+		path, found = gadflyOfAutomations(ctx, env)
+	}
+	if !found {
+		// A gadfly that is installed and is not found here would still rewrite the automations at each `gadfly
+		// update`. Only a machine with no record of gadfly's bot has nothing that says that one manages it.
+		if !hasRecord(env.Settings) {
+			return nil
+		}
+		return &bot.Refusal{
+			Msg: "gadfly's record of this bot is at " + gadflyState(env.Settings) + ", and no gadfly was found on PATH, in $GADFLY_INSTALL_DIR, in ~/.local/bin or in the prechecks of gadfly's automations, so orca-bots cannot tell whether gadfly still manages the bot",
+			Fix: "put gadfly on PATH, or install it, since the bot's sweep runs it, and run this again",
+		}
+	}
+	res, err := env.Run.Capture(ctx, proc.Cmd{Name: path, Args: []string{"bot", "print", Sweep}, Limit: flavorLimit})
 	switch {
-	case errors.Is(err, proc.ErrNotFound):
-		return nil
 	case err != nil:
 		return &bot.Refusal{Msg: "orca-bots cannot tell whether gadfly still manages this bot: " + command + " did not answer: " + err.Error() + "; update gadfly first", Fix: fix}
 	case strings.Contains(string(res.Stdout)+string(res.Stderr), moved), res.Status == 2:
@@ -130,6 +148,38 @@ func letGo(ctx context.Context, env bot.Env) error {
 		why += ": " + line
 	}
 	return &bot.Refusal{Msg: "orca-bots cannot tell whether gadfly still manages this bot: " + command + " " + why + "; update gadfly first", Fix: fix}
+}
+
+// hasRecord reports whether gadfly's record of the bot is there, readable or not.
+func hasRecord(env settings.Env) bool {
+	_, err := os.Lstat(gadflyState(env))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// gadflyOfAutomations finds the gadfly that gadfly's own automations run: each precheck that `gadfly bot` wrote is
+// "<path>/gadfly sweep --check" or "<path>/gadfly update --check". It asks Orca, and only reads. found is false
+// when no such gadfly is there.
+func gadflyOfAutomations(ctx context.Context, env bot.Env) (path string, found bool) {
+	autos, err := (orca.Client{Run: env.Run}).Automations(ctx, time.Minute)
+	if err != nil {
+		return "", false
+	}
+	for _, a := range autos {
+		for _, check := range []string{" sweep --check", " update --check"} {
+			word, ok := strings.CutSuffix(strings.TrimSpace(a.Precheck), check)
+			if !ok {
+				continue
+			}
+			// A path with a character that a shell reads is one quoted word.
+			if unquoted, ok := strings.CutPrefix(word, "'"); ok {
+				word = strings.ReplaceAll(strings.TrimSuffix(unquoted, "'"), `'\''`, "'")
+			}
+			if filepath.IsAbs(word) && filepath.Base(word) == "gadfly" && program(word) {
+				return word, true
+			}
+		}
+	}
+	return "", false
 }
 
 // copySettings asks gadfly for its settings of the bot, and writes each that its owner set, in gadfly's settings
