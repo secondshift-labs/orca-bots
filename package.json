@@ -1,6 +1,6 @@
 {
   "name": "orca-bots",
-  "version": "0.0.0",
+  "version": "1.0.0",
   "description": "Skills for orca-bots, the command that sets up and keeps the Orca bots of secondshift-labs.",
   "license": "MIT",
   "repository": "github:secondshift-labs/orca-bots",
