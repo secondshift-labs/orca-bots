@@ -1,6 +1,6 @@
 ---
 name: orca-bots-cli
-version: 0.0.0 # x-release-please-version
+version: 1.0.0 # x-release-please-version
 description: >-
   Operate the `orca-bots` command-line program, and look up what any of its commands does: `orca-bots doctor` to check what a machine is missing, `orca-bots settings` to read or change a setting, `orca-bots update`, `orca-bots completion`, `orca-bots bots`, the commands of each bot (`orca-bots <bot> status`, `setup`, `update`, `print`, `precheck` and `image`), and `orca-bots skills`, each with its flags, its output and its exit statuses. orca-bots sets up and keeps the Orca bots of secondshift-labs, such as the gadfly review bot that was `gadfly bot`. Trigger on: "set up orca-bots", "is orca-bots installed right", "what does orca-bots doctor say", "change an orca-bots setting", "update orca-bots", "which bots are there", "how do I use the orca-bots command", "what happened to gadfly bot", or any question about an orca-bots command, flag, setting or exit status. This is the reference for the command. Each bot has a skill of its own, orca-bots-<bot>, for what is particular to it: for the gadfly review bot use orca-bots-gadfly-review.
 allowed-tools:
