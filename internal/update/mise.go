@@ -83,22 +83,18 @@ const (
 //
 // Homebrew is checked first, and on its own: a marker above its Cellar says nothing of it. mise is recognized
 // by its markers, which it writes wherever MISE_DATA_DIR or MISE_INSTALLS_DIR puts the install, in either
-// layout. A binary below another tool's marker is nobody's but its owner's. A marker whose backend cannot be
-// read says nothing either way, and the look goes on above it. Without any marker, as from a mise that writes
-// none, a path under mise's installs folder, or in the folder that mise names after orca-bots' backend and
-// repository, counts.
+// layout. A marker whose backend identifies no tool says nothing, and the look goes on above it. Without orca-bots'
+// own marker, as from a mise that writes none, a path under mise's installs folder, or in the folder that mise
+// names after orca-bots' backend and repository, counts. Another tool's marker never lifts that: anybody who can
+// write a folder above the binary can put one there, and the path still says that mise replaces the binary.
 func installedBy(path string) (string, miseCopy) {
 	// Homebrew keeps what it installs in its Cellar, and the path is resolved through the link in its bin
 	// folder. A binary that somebody put into Homebrew's bin folder by hand is not Homebrew's.
 	if strings.Contains(path, "/Cellar/") {
 		return "Homebrew", miseCopy{}
 	}
-	mc, found := miseInstall(path)
-	switch found {
-	case ownMarker:
+	if mc, found := miseInstall(path); found == ownMarker {
 		return "mise", mc
-	case otherMarker:
-		return "", miseCopy{}
 	}
 	if strings.Contains(path, "/mise/installs/") || strings.Contains(path, "/installs/github-secondshift-labs-orca-bots/") {
 		return "mise", miseCopy{name: miseName, backend: miseName}
