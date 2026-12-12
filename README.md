@@ -14,7 +14,7 @@ Install the `orca-bots` binary. The installer then installs the orca-bots plugin
 curl -fsSL https://secondshift-labs.github.io/orca-bots/install.sh | sh
 ```
 
-An `orca-bots` that mise or Homebrew installed does not update itself: a command says when a release is out, and names that tool's command.
+An `orca-bots` that mise or Homebrew installed does not update itself: a command says when a release is out, and names that tool's command, then `orca-bots update`, which brings the plugin and the bots to the new release.
 
 To install the plugin by hand, replace `vX.Y.Z` with a [release tag](https://github.com/secondshift-labs/orca-bots/releases), and run the lines for your harness:
 
