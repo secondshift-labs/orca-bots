@@ -62,8 +62,9 @@ func (e Env) gh() ghcli.Client { return ghcli.Client{Run: e.Run} }
 type Refusal struct {
 	Msg string
 	Fix string
-	// Managed says that mise or Homebrew installed the binary, and replaces it.
-	Managed bool
+	// Managed says that mise or Homebrew installed the binary, and replaces it. Held says that mise has nothing
+	// newer to install for the config that asks for it, as for a release that its minimum_release_age holds back.
+	Managed, Held bool
 }
 
 func (r *Refusal) Error() string { return r.Msg }
@@ -128,7 +129,7 @@ func (e Env) target(ctx context.Context, ask bool) (string, error) {
 		case ask:
 			advice = e.advice(ctx, tool, mc, path)
 		}
-		return "", &Refusal{Msg: "orca-bots at " + path + " was installed by " + tool, Fix: advice.fix(), Managed: true}
+		return "", &Refusal{Msg: "orca-bots at " + path + " was installed by " + tool, Fix: advice.fix(), Managed: true, Held: advice.held}
 	}
 	if err := unix.Access(filepath.Dir(path), unix.W_OK); err != nil {
 		return "", &Refusal{Msg: "the folder " + filepath.Dir(path) + " cannot be written, so orca-bots cannot be replaced there",
@@ -215,6 +216,11 @@ func Install(ctx context.Context, e Env) (Result, error) {
 		// the plugin and the bots to this binary's release.
 		var managed *Refusal
 		if errors.As(err, &managed) && managed.Managed {
+			// Where mise has nothing newer to install, its command would install nothing, and a refusal that named
+			// it would come back after it.
+			if managed.Held {
+				return Result{From: e.Version, To: e.Version}, nil
+			}
 			if due, cerr := Check(ctx, e); cerr == nil && !due.Install {
 				return Result{From: e.Version, To: e.Version}, nil
 			}
