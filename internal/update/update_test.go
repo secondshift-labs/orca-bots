@@ -10,11 +10,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/secondshift-labs/orca-bots/internal/lock"
 	"github.com/secondshift-labs/orca-bots/internal/proc"
@@ -634,10 +637,11 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 		t.Errorf("gh was called: %q", calls)
 	}
 	for path, fix := range map[string]string{
-		"mise/installs/orca-bots/3.4.0/orca-bots":           "mise use -g github:secondshift-labs/orca-bots@latest",
-		"usr/local/Cellar/orca-bots/3.4.0/bin/orca-bots":    "brew upgrade orca-bots",
-		"opt/homebrew/Cellar/orca-bots/3.4.0/bin/orca-bots": "brew upgrade orca-bots",
-		"linuxbrew/.linuxbrew/Cellar/orca-bots/3.4.0/bin":   "brew upgrade orca-bots",
+		"mise/installs/orca-bots/3.4.0/orca-bots":                         "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots",
+		"data/installs/github-secondshift-labs-orca-bots/3.4.0/orca-bots": "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots",
+		"usr/local/Cellar/orca-bots/3.4.0/bin/orca-bots":                  "brew upgrade orca-bots",
+		"opt/homebrew/Cellar/orca-bots/3.4.0/bin/orca-bots":               "brew upgrade orca-bots",
+		"linuxbrew/.linuxbrew/Cellar/orca-bots/3.4.0/bin":                 "brew upgrade orca-bots",
 	} {
 		m = newMachine(t, "3.4.0")
 		managed := filepath.Join(t.TempDir(), path)
@@ -653,20 +657,97 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 			t.Errorf("%s: %+v, want the fix %q", path, r, fix)
 		}
 	}
-	// A binary that somebody put into Homebrew's bin folder is not Homebrew's, and is updated like any other.
+	// mise's marker in the tool's folder makes any layout and any folder mise's, and names orca-bots as mise's
+	// config does: an alias, or another backend. A marker that names no tool, or a name that is no tool's,
+	// leaves mise's own name.
+	for _, c := range []struct{ tool, bin, marker, fix string }{
+		{"opt/tools/orca-bots-1a2b3c", "4.1.0/orca-bots", "short = \"orca-bots\"\nfull = \"github:secondshift-labs/orca-bots\"\n", "mise upgrade --bump orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+		{"x/installs/aqua-secondshift-labs-orca-bots", "4.1.0/bin/orca-bots", "short = \"aqua:secondshift-labs/orca-bots\"\nfull = \"aqua:secondshift-labs/orca-bots\"\n", "mise upgrade --bump aqua:secondshift-labs/orca-bots, or mise use -g aqua:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+		{"y/orca-bots", "4.1.0/orca-bots", "full = \"github:secondshift-labs/orca-bots\"\n", "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+		{"w/orca-bots", "4.1.0/orca-bots", "short = \"orca-bots; touch pwned\"\nfull = \"github:secondshift-labs/orca-bots\"\n", "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+		// GitHub reads a repository's name in any case, and mise keeps the case it was given.
+		{"v/orca-bots", "4.1.0/orca-bots", "short = \"orca-bots\"\nfull = \"github:SecondShift-Labs/Orca-Bots\"\n", "mise upgrade --bump orca-bots, or mise use -g github:SecondShift-Labs/Orca-Bots@latest where no mise config names orca-bots"},
+		// A marker with no backend says nothing, and the path, which says mise, decides.
+		{"u/mise/installs/orca-bots", "3.4.0/orca-bots", "short = \"orca-bots\"\n", "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+		// The identity layout keeps the name in .mise-install.toml, in the install's own folder, which below
+		// is the tool's.
+		{"z/installs/orca-bots-hlencrst", "orca-bots", "", "mise upgrade --bump orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+	} {
+		m = newMachine(t, "3.4.0")
+		root := filepath.Join(t.TempDir(), c.tool)
+		managed := filepath.Join(root, c.bin)
+		if err := os.MkdirAll(filepath.Dir(managed), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(managed, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		marker, data := ".mise.backend.toml", c.marker
+		if c.marker == "" {
+			marker, data = ".mise-install.toml", "digest = \"hlencrst\"\ndir = \"orca-bots-hlencrst\"\nrequested_as = \"orca-bots\"\n\n[identity]\nbackend = \"github:secondshift-labs/orca-bots\"\nversion = \"4.1.0\"\n"
+		}
+		if err := os.WriteFile(filepath.Join(root, marker), []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m.env.Executable = func() (string, error) { return managed, nil }
+		_, err = Install(context.Background(), m.env)
+		if r := refusal(t, err); r.Fix != c.fix || !strings.Contains(r.Msg, "was installed by mise") {
+			t.Errorf("%s with a marker: %+v, want the fix %q", c.tool, r, c.fix)
+		}
+	}
+	// Homebrew's Cellar is Homebrew's whatever marker sits above it.
 	m = newMachine(t, "3.4.0")
-	byHand := filepath.Join(t.TempDir(), "opt/homebrew/bin/orca-bots")
-	if err := os.MkdirAll(filepath.Dir(byHand), 0o755); err != nil {
+	cellarTop := t.TempDir()
+	cellar := filepath.Join(cellarTop, "opt/homebrew/Cellar/orca-bots/3.4.0/bin/orca-bots")
+	if err := os.MkdirAll(filepath.Dir(cellar), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(byHand, []byte(binary("3.4.0", m.marker, 1)), 0o755); err != nil {
+	if err := os.WriteFile(cellar, []byte("#!/bin/sh\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	m.env.Executable = func() (string, error) { return byHand, nil }
-	m.publish("3.5.0", binary("3.5.0", m.marker, 1), "")
-	m.noAttestation()
-	if got, err := Install(context.Background(), m.env); err != nil || !got.Installed {
-		t.Errorf("a binary in Homebrew's bin folder: %+v, %v", got, err)
+	if err := os.WriteFile(filepath.Join(cellarTop, "opt/homebrew/.mise.backend.toml"), []byte("full = \"core:node\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.env.Executable = func() (string, error) { return cellar, nil }
+	_, err = Install(context.Background(), m.env)
+	if r := refusal(t, err); r.Fix != "brew upgrade orca-bots" {
+		t.Errorf("Homebrew's Cellar below another tool's marker: %+v", r)
+	}
+	// A binary that somebody put into Homebrew's bin folder is not Homebrew's, and is updated like any other.
+	// So is one in a folder of one's own whose name ends as mise's folder for orca-bots does, one inside another
+	// tool's mise install, and one below a pipe in a marker's place, which the look must not wait on.
+	for _, path := range []string{"opt/homebrew/bin/orca-bots", "bin/vendor-secondshift-labs-orca-bots/orca-bots", "mise/installs/node/22.1.0/bin/orca-bots", "tools/orca-bots-helper/1.0.0/orca-bots", "piped/4.1.0/orca-bots"} {
+		m = newMachine(t, "3.4.0")
+		top := t.TempDir()
+		byHand := filepath.Join(top, path)
+		if err := os.MkdirAll(filepath.Dir(byHand), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case strings.HasPrefix(path, "mise/installs/node/"):
+			// Another tool's marker wins over the path, which says mise.
+			if err := os.WriteFile(filepath.Join(top, "mise/installs/node/.mise.backend.toml"), []byte("short = \"node\"\nfull = \"core:node\"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		case strings.HasPrefix(path, "tools/orca-bots-helper/"):
+			// A repository whose name starts as orca-bots' is another tool.
+			if err := os.WriteFile(filepath.Join(top, "tools/orca-bots-helper/.mise.backend.toml"), []byte("full = \"github:secondshift-labs/orca-bots-helper\"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		case strings.HasPrefix(path, "piped/"):
+			if err := unix.Mkfifo(filepath.Join(top, "piped/.mise.backend.toml"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := os.WriteFile(byHand, []byte(binary("3.4.0", m.marker, 1)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		m.env.Executable = func() (string, error) { return byHand, nil }
+		m.publish("3.5.0", binary("3.5.0", m.marker, 1), "")
+		m.noAttestation()
+		if got, err := Install(context.Background(), m.env); err != nil || !got.Installed {
+			t.Errorf("a binary in %s: %+v, %v", path, got, err)
+		}
 	}
 	// A folder that cannot be written.
 	m = newMachine(t, "3.4.0")
@@ -1268,9 +1349,15 @@ func TestTheUpdateInTheBackgroundObeysItsSettings(t *testing.T) {
 		t.Errorf("a pin: state = %+v, auto %+v; the pinned release is not the latest one", st, st.Auto)
 	}
 
-	// Where update would refuse the binary's place, a command starts none, and says what a person can run:
-	// update names the tool that installed the binary.
-	for _, tool := range []string{"mise/installs/orca-bots/3.4.0", "Cellar/orca-bots/3.4.0/bin"} {
+	// Where update would refuse the binary's place, a command starts none, and names what a person can run:
+	// the command of the tool that installed the binary, which update would name too. A MISE_DATA_DIR of
+	// one's own keeps mise's name for orca-bots' folder.
+	for tool, run := range map[string]string{
+		"mise/installs/orca-bots/3.4.0":                         "run `mise upgrade --bump github:secondshift-labs/orca-bots`, or `mise use -g github:secondshift-labs/orca-bots@latest` where no mise config names orca-bots",
+		"data/installs/github-secondshift-labs-orca-bots/3.4.0": "run `mise upgrade --bump github:secondshift-labs/orca-bots`, or `mise use -g github:secondshift-labs/orca-bots@latest` where no mise config names orca-bots",
+		"Cellar/orca-bots/3.4.0/bin":                            "run `brew upgrade orca-bots`",
+		"tools/aliased/3.4.0":                                   "run `mise upgrade --bump orca-bots`, or `mise use -g github:secondshift-labs/orca-bots@latest` where no mise config names orca-bots",
+	} {
 		kept := newMachine(t, "3.4.0")
 		kept.gh.Add("gh", latest)
 		back = kept.background()
@@ -1278,12 +1365,18 @@ func TestTheUpdateInTheBackgroundObeysItsSettings(t *testing.T) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatal(err)
 		}
+		if strings.HasPrefix(tool, "tools/aliased/") {
+			// mise's marker, in the tool's folder, names orca-bots by the config's alias.
+			if err := os.WriteFile(filepath.Join(filepath.Dir(dir), ".mise.backend.toml"), []byte("short = \"orca-bots\"\nfull = \"github:secondshift-labs/orca-bots\"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
 		elsewhere := filepath.Join(dir, "orca-bots")
 		if err := os.WriteFile(elsewhere, []byte(binary("3.4.0", kept.marker, 1)), 0o755); err != nil {
 			t.Fatal(err)
 		}
 		kept.env.Executable = func() (string, error) { return elsewhere, nil }
-		if got := after(kept); got != "orca-bots 3.5.0 is out, and this is 3.4.0; run `orca-bots update`" || len(back.started) != 0 {
+		if got := after(kept); got != "orca-bots 3.5.0 is out, and this is 3.4.0; "+run || len(back.started) != 0 {
 			t.Errorf("under %s: %q, %d updates started", tool, got, len(back.started))
 		}
 		if st, _ := ReadState(kept.env.Settings); st.Auto != nil {
@@ -1301,6 +1394,137 @@ func TestTheUpdateInTheBackgroundObeysItsSettings(t *testing.T) {
 	}
 	if st, _ := ReadState(broken.env.Settings); st.Auto != nil || st.CheckedAt == "" {
 		t.Errorf("a start that failed: state = %+v, auto %+v", st, st.Auto)
+	}
+}
+
+// For its own install, mise answers which config asks for the running orca-bots, from the home folder for the
+// global config and from the working folder for a project's, and whether it has a newer release for it. The
+// notice and update's refusal say what mise answers, and the notice says nothing where mise holds the release
+// back, as mise's guide for tools that update themselves says.
+func TestAMiseInstallIsToldWhatMiseAnswers(t *testing.T) {
+	latest := standin.Answer{When: []string{"release", "view"}, Stdout: `{"tagName":"v3.5.0"}`}
+	for name, c := range map[string]struct {
+		// global, project and home are the config that mise ls names from each view, or no text: the home
+		// folder with --global, the working folder, and the home folder without it, which finds its own
+		// mise.toml.
+		global, project, home string
+		// outdated says whether mise outdated lists the tool, bump is the release that it would install, and
+		// stderr is what mise says beside its answer.
+		outdated     bool
+		bump, stderr string
+		notice, fix  string
+	}{
+		"the global config":  {"/home/u/.config/mise/config.toml", "", "", true, "3.5.0", "", "run `mise upgrade --global --bump orca-bots`, which installs 3.5.0", "mise upgrade --global --bump orca-bots, which installs 3.5.0"},
+		"a project's config": {"", "/proj/mise.toml", "", true, "3.4.2", "", "run `mise upgrade --bump orca-bots`, which installs 3.4.2 and edits /proj/mise.toml", "mise upgrade --bump orca-bots, which installs 3.4.2 and edits /proj/mise.toml"},
+		// A held release gets no notice, and update's refusal still names the command: orca-bots can be current.
+		"a held release": {"/home/u/.config/mise/config.toml", "", "", false, "", "", "", "mise upgrade --global --bump orca-bots"},
+		"no config":      {"", "", "", false, "", "", "run `mise use -g github:secondshift-labs/orca-bots@latest`", "mise use -g github:secondshift-labs/orca-bots@latest"},
+		// bump is the request at the config's precision, and latest the release, which the line names.
+		"a request of a minor": {"/home/u/.config/mise/config.toml", "", "", true, "3.5", "", "run `mise upgrade --global --bump orca-bots`, which installs 3.5.2", "mise upgrade --global --bump orca-bots, which installs 3.5.2"},
+		// A request of latest has no bump, and mise names the release in latest.
+		"a request of latest": {"/home/u/.config/mise/config.toml", "", "", true, "", "", "run `mise upgrade --global --bump orca-bots`, which installs 3.4.7", "mise upgrade --global --bump orca-bots, which installs 3.4.7"},
+		// mise prints {} and exits 0 when it could not look the tool up, and says so on stderr, in either of
+		// two ways. The config that it named still stands, with no release.
+		"a lookup that mise could not make": {"/home/u/.config/mise/config.toml", "", "", false, "", "mise WARN  Could not check 1 tool for updates: orca-bots\n",
+			"run `mise upgrade --global --bump orca-bots`", "mise upgrade --global --bump orca-bots"},
+		"a lookup that failed for the latest version": {"/home/u/.config/mise/config.toml", "", "", false, "", "mise WARN  Error getting latest version for orca-bots: offline\n",
+			"run `mise upgrade --global --bump orca-bots`", "mise upgrade --global --bump orca-bots"},
+		// The home folder's own mise.toml, for a working folder outside the home folder, is upgraded there.
+		"a mise.toml in the home folder": {"", "", "HOME/mise.toml", true, "3.5.0", "", "run `mise -C HOME upgrade --bump orca-bots`, which installs 3.5.0 and edits HOME/mise.toml", "mise -C HOME upgrade --bump orca-bots, which installs 3.5.0 and edits HOME/mise.toml"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := newMachine(t, "3.4.0")
+			m.gh.Add("gh", latest)
+			tool, err := filepath.EvalSymlinks(t.TempDir())
+			if err != nil {
+				t.Fatal(err)
+			}
+			install := filepath.Join(tool, "installs", "orca-bots", "3.4.0")
+			if err := os.MkdirAll(install, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			binaryPath := filepath.Join(install, "orca-bots")
+			if err := os.WriteFile(binaryPath, []byte(binary("3.4.0", m.marker, 1)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(filepath.Dir(install), ".mise.backend.toml"), []byte("short = \"orca-bots\"\nfull = \"github:secondshift-labs/orca-bots\"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			m.env.Executable = func() (string, error) { return binaryPath, nil }
+			home, err := filepath.EvalSymlinks(m.env.Settings.Home)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c.home = strings.ReplaceAll(c.home, "HOME", m.env.Settings.Home)
+			c.notice = strings.ReplaceAll(c.notice, "HOME", m.env.Settings.Home)
+			c.fix = strings.ReplaceAll(c.fix, "HOME", m.env.Settings.Home)
+			ls := func(source string) string {
+				if source == "" {
+					return `[{"version":"3.4.0","install_path":"` + install + `"}]`
+				}
+				return `[{"version":"3.4.0","install_path":"` + install + `","source":{"path":"` + source + `"}}]`
+			}
+			outdated := `{}`
+			if c.outdated {
+				bump := `"` + c.bump + `"`
+				switch c.bump {
+				case "":
+					bump = `null,"latest":"3.4.7"`
+				case "3.5":
+					bump = `"3.5","latest":"3.5.2"`
+				}
+				outdated = `{"node":{"source":{"path":"/other/mise.toml"}},"orca-bots":{"bump":` + bump + `,"source":{"path":"` + c.global + c.project + c.home + `"}}}`
+			}
+			m.gh.Add("mise",
+				standin.Answer{When: []string{"ls"}, Run: `case " $* " in *" --global "*) g=1;; *) g=0;; esac; ` +
+					`if [ "$(pwd -P)" != "` + home + `" ]; then printf '%s' '` + ls(c.project) + `'; ` +
+					`elif [ $g = 1 ]; then printf '%s' '` + ls(c.global) + `'; else printf '%s' '` + ls(c.home) + `'; fi`},
+				standin.Answer{When: []string{"outdated"}, Stdout: outdated, Stderr: c.stderr},
+			)
+			back := m.background()
+			want := ""
+			if c.notice != "" {
+				want = "orca-bots 3.5.0 is out, and this is 3.4.0; " + c.notice
+			}
+			if got := after(m); got != want || len(back.started) != 0 {
+				t.Errorf("the notice = %q, with %d updates started; want %q", got, len(back.started), want)
+			}
+			m.env.Run = proc.OS{}
+			_, err = Install(context.Background(), m.env)
+			if r := refusal(t, err); r.Fix != c.fix {
+				t.Errorf("update's refusal: %+v, want the fix %q", r, c.fix)
+			}
+		})
+	}
+}
+
+// mise is asked within the look's own deadline, update.noticeSeconds, so a mise that hangs holds a command no
+// longer than the look does, and the notice names the command that orca-bots guesses.
+func TestAMiseThatHangsHoldsTheCommandNoLongerThanTheLook(t *testing.T) {
+	m := newMachine(t, "3.4.0")
+	m.settings(`{"update": {"noticeSeconds": 1}}`)
+	m.gh.Add("gh", standin.Answer{When: []string{"release", "view"}, Stdout: `{"tagName":"v3.5.0"}`})
+	m.gh.Add("mise", standin.Answer{Run: "/bin/sleep 30"})
+	install := filepath.Join(t.TempDir(), "installs", "orca-bots", "3.4.0")
+	if err := os.MkdirAll(install, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	binaryPath := filepath.Join(install, "orca-bots")
+	if err := os.WriteFile(binaryPath, []byte(binary("3.4.0", m.marker, 1)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(install), ".mise.backend.toml"), []byte("short = \"orca-bots\"\nfull = \"github:secondshift-labs/orca-bots\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m.env.Executable = func() (string, error) { return binaryPath, nil }
+	m.background()
+	start := time.Now()
+	got := after(m)
+	if took := time.Since(start); took > 5*time.Second {
+		t.Errorf("the command waited %v for mise, want about the look's second", took)
+	}
+	if want := "orca-bots 3.5.0 is out, and this is 3.4.0; run `mise upgrade --bump orca-bots`, or `mise use -g github:secondshift-labs/orca-bots@latest` where no mise config names orca-bots"; got != want {
+		t.Errorf("the notice = %q, want %q", got, want)
 	}
 }
 
@@ -1630,5 +1854,65 @@ func TestTheLastStepRecordsHowItEndedForAnUpdateInTheBackground(t *testing.T) {
 	}
 	if got := after(m); got != "" {
 		t.Errorf("the later command: %q, want nothing while the update may be at work", got)
+	}
+}
+
+// miseAt is a Runner whose one program is a mise that answers from what it is asked and the folder that it runs
+// in.
+type miseAt func(dir string, args []string) string
+
+func (miseAt) LookPath(name string) (string, error) {
+	if name != "mise" {
+		return "", proc.ErrNotFound
+	}
+	return "/bin/mise", nil
+}
+
+func (f miseAt) Capture(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	return proc.Result{Stdout: []byte(f(c.Dir, c.Args))}, nil
+}
+
+func (miseAt) Pass(context.Context, proc.Cmd) (int, error) {
+	return 0, errors.New("mise is only asked")
+}
+
+func (miseAt) Detach(proc.Cmd, string) error { return errors.New("mise is only asked") }
+
+// The home folder's own mise.toml, for a working folder outside the home folder, is upgraded with mise -C and the
+// home folder as one word that a shell reads whole. Where no word carries it, mise is still asked there, and a
+// config that it names there is advice that askMise cannot give, so orca-bots guesses.
+func TestTheHomeFolderGoesIntoMisesCommandAsOneWord(t *testing.T) {
+	for name, c := range map[string]struct {
+		home, command string
+		ok            bool
+	}{
+		"a plain home folder":    {"/home/u", "mise -C /home/u upgrade --bump orca-bots", true},
+		"a space":                {"/home/A B", "mise -C '/home/A B' upgrade --bump orca-bots", true},
+		"a letter outside ASCII": {"/home/Zo\u00eb", "mise -C '/home/Zo\u00eb' upgrade --bump orca-bots", true},
+		"a quote":                {"/home/it's", "", false},
+		"a backslash":            {`/home/a\b`, "", false},
+		"a format character":     {"/home/a\u202eb", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			const install = "/data/mise/installs/orca-bots/3.4.0"
+			config := strconv.Quote(c.home + "/mise.toml")
+			e := Env{Settings: settings.Env{Home: c.home}, Run: miseAt(func(dir string, args []string) string {
+				own := dir == c.home && !slices.Contains(args, "--global")
+				switch {
+				case own && args[0] == "ls":
+					return `[{"version":"3.4.0","install_path":"` + install + `","source":{"path":` + config + `}}]`
+				case args[0] == "ls":
+					return `[]`
+				case own && args[0] == "outdated":
+					return `{"orca-bots":{"latest":"3.5.0","source":{"path":` + config + `}}}`
+				}
+				return ""
+			})}
+
+			a, ok := e.askMise(context.Background(), miseCopy{name: "orca-bots", backend: miseName}, install+"/orca-bots")
+			if ok != c.ok || a.command != c.command {
+				t.Errorf("askMise = %+v, %v; want the command %q, %v", a, ok, c.command, c.ok)
+			}
+		})
 	}
 }
