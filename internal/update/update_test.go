@@ -2139,3 +2139,38 @@ func TestAnotherConfigInMiseOutdatedNamesNoConfig(t *testing.T) {
 		t.Errorf("askMise = %+v, %v; want %+v, true", a, ok, want)
 	}
 }
+
+// Where the global config and a project's config both ask for the copy that runs, orca-bots does not say which config
+// the command should edit, and guesses. Where the working folder sees the global config itself, the global command
+// stands.
+func TestTheSameCopyInTwoConfigsLeavesTheGuess(t *testing.T) {
+	const install = "/data/mise/installs/orca-bots/3.4.0"
+	const global = "/home/u/.config/mise/config.toml"
+	for name, c := range map[string]struct {
+		here string
+		ok   bool
+	}{
+		"the global config, seen from the working folder": {global, true},
+		"no config, seen from the working folder":         {"", true},
+		"a project's config for the same copy":            {"/proj/mise.toml", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := Env{Settings: settings.Env{Home: "/home/u"}, Run: miseAt(func(dir string, args []string) string {
+				switch {
+				case args[0] == "ls" && slices.Contains(args, "--global"):
+					return `[{"version":"3.4.0","install_path":"` + install + `","source":{"path":"` + global + `"}}]`
+				case args[0] == "ls" && dir == "" && c.here != "":
+					return `[{"version":"3.4.0","install_path":"` + install + `","source":{"path":"` + c.here + `"}}]`
+				case args[0] == "outdated":
+					return `{"orca-bots":{"latest":"3.5.0","source":{"path":"` + global + `"}}}`
+				}
+				return `[]`
+			})}
+
+			a, ok := e.askMise(context.Background(), miseCopy{name: "orca-bots", backend: miseName}, install+"/orca-bots")
+			if ok != c.ok || (ok && a.command != "mise upgrade --global --bump orca-bots") {
+				t.Errorf("askMise = %+v, %v; want %v", a, ok, c.ok)
+			}
+		})
+	}
+}
