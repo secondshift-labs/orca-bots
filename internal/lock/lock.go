@@ -113,22 +113,14 @@ func Take(path string, o Options) (*Lock, error) {
 		return nil, err
 	}
 	for range 2 {
-		f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+		err := create(path, append(body, '\n'))
 		if err == nil {
-			_, werr := f.Write(append(body, '\n'))
-			if cerr := f.Close(); werr == nil {
-				werr = cerr
-			}
-			if werr != nil {
-				_ = os.Remove(path)
-				return nil, fmt.Errorf("cannot write the lock at %s: %w", path, werr)
-			}
 			return &Lock{path: path, pid: o.pid()}, nil
 		}
 		if !errors.Is(err, fs.ErrExist) {
-			return nil, fmt.Errorf("cannot create the lock at %s: %w", path, err)
+			return nil, err
 		}
-		held, err := read(path)
+		held, err := readWhole(path)
 		if err != nil {
 			return nil, &Busy{Path: path, Why: Unreadable, Reason: fmt.Sprintf("the lock at %s is unreadable (%v)", path, err), Fix: "if nothing is running, delete " + path}
 		}
@@ -140,6 +132,56 @@ func Take(path string, o Options) (*Lock, error) {
 		}
 	}
 	return nil, &Busy{Path: path, Why: TakenWhileCleared, Reason: "another process took " + path + " while this one cleared a stale lock"}
+}
+
+// create makes the lock's file with its whole text at once. The text goes into a file of its own first, which
+// is then linked to the lock's name, and the link fails when the name is taken. A file that was created and
+// then written could be read empty in between, by a process that would then call the lock unreadable.
+func create(path string, text []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), filepath.Base(path)+".*.tmp")
+	if err != nil {
+		return fmt.Errorf("cannot write the lock at %s: %w", path, err)
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	_, werr := tmp.Write(text)
+	if cerr := tmp.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		return fmt.Errorf("cannot write the lock at %s: %w", path, werr)
+	}
+	if err := link(tmp.Name(), path); err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		// A file system that refuses a hard link, such as exFAT or some network mounts, takes the lock as it
+		// did before the link: created exclusively, then written.
+		return createInPlace(path, text)
+	}
+	return nil
+}
+
+// link is os.Link, which a test replaces with a file system that refuses a hard link.
+var link = os.Link
+
+// createInPlace makes the lock's file exclusively under its own name, and then writes it.
+func createInPlace(path string, text []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return err
+		}
+		return fmt.Errorf("cannot create the lock at %s: %w", path, err)
+	}
+	_, werr := f.Write(text)
+	if cerr := f.Close(); werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		_ = os.Remove(path)
+		return fmt.Errorf("cannot write the lock at %s: %w", path, werr)
+	}
+	return nil
 }
 
 // takeOver removes a lock whose holder is gone. Two processes that both read the same dead holder would each
@@ -260,4 +302,23 @@ func pidAlive(pid int) bool {
 	}
 	err := syscall.Kill(pid, 0)
 	return err == nil || errors.Is(err, syscall.EPERM)
+}
+
+// wholeTries and wholeWait bound how long a taker waits for a lock that holds no whole holder yet.
+const (
+	wholeTries = 10
+	wholeWait  = 20 * time.Millisecond
+)
+
+// readWhole reads the lock, and reads it again for a moment while its text is not a whole holder. A lock that
+// was created in place, on a file system that refuses a hard link, is empty until its taker writes it.
+func readWhole(path string) (holder, error) {
+	for try := 1; ; try++ {
+		held, err := read(path)
+		var syntax *json.SyntaxError
+		if err == nil || try == wholeTries || !errors.As(err, &syntax) {
+			return held, err
+		}
+		time.Sleep(wholeWait)
+	}
 }

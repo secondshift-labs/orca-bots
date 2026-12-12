@@ -16,7 +16,7 @@ This package is a lock of one file, which lets one process at a time do a step. 
 ## Invariants
 
 - **The file's text is gadfly's.** One line of JSON, `{"pid":N,"started_at":"<time>"}`, with the time in UTC with milliseconds. [lock.go:Take] [lock_test.go:TestTakeWritesWhatTheScriptWrites]
-- **The file is created exclusively.** Two processes that take the lock at once cannot both get it. [lock.go:Take]
+- **The file is written whole, and then linked to its name.** The link fails when the name is taken, so two processes that take the lock at once cannot both get it, and one that reads the lock meanwhile, as `Clear` does, never finds it empty. A file system that refuses a hard link gets the lock created exclusively and then written, as before, and a taker that finds no whole holder reads it again for a moment. [lock.go:Take] [lock.go:create] [lock.go:createInPlace] [lock_test.go:TestALockIsNeverSeenEmpty]
 - **A lock whose holder no longer runs is taken over.** The lock was left by a crash. The takeover goes through a folder beside the lock, `<lock>.takeover`, which admits one process, so that a second process cannot remove the first one's new lock. `Options.Log` gets one line that names the old holder. [lock.go:takeOver] [lock_test.go:TestOneProcessTakesOverAtATime]
 - **A takeover reads the lock again inside that folder.** When the file now holds another process id, another process took the lock meanwhile, and the file stays. [lock.go:takeOver] [lock_test.go:TestATakeoverLeavesALockThatAnotherProcessTookMeanwhile]
 - A process that this one may not signal still counts as running. [lock.go:pidAlive]
