@@ -144,9 +144,13 @@ func miseInstall(path string) (miseCopy, int) {
 	}
 }
 
-// backendKind is what the part of a mise backend before its colon looks like: github, aqua, core, npm and the
-// like.
-var backendKind = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+// backendKinds are the kinds of backend that mise has, the part of a backend before its colon. A marker of any
+// other kind identifies no tool.
+var backendKinds = map[string]bool{
+	"aqua": true, "asdf": true, "cargo": true, "conda": true, "core": true, "dotnet": true, "forgejo": true,
+	"gem": true, "github": true, "gitlab": true, "go": true, "http": true, "npm": true, "pipx": true, "s3": true,
+	"spm": true, "ubi": true, "vfox": true,
+}
 
 // repoBackends are mise's backends whose tool is a repository, and repoPath is what such a tool looks like:
 // owner/name, or more parts, as for a GitLab subgroup or an aqua package.
@@ -157,12 +161,12 @@ var (
 
 // markerRepo returns the tool that a backend of mise's names, such as the repository of
 // github:secondshift-labs/orca-bots, aqua:… or ubi:…[exe=orca-bots], or the package of core:node, and false for a
-// backend that identifies no tool: none, a kind that is no backend's, or a repository backend with no
-// repository. Only a tool that it identifies can say that the binary is another tool's. GitHub reads a
+// backend that identifies no tool: none, a kind that is none of mise's backends, or a repository backend with
+// no repository. Only a tool that it identifies can say that the binary is another tool's. GitHub reads a
 // repository's name in any case, so the caller compares it so.
 func markerRepo(backend string) (string, bool) {
 	kind, repo, ok := strings.Cut(strings.TrimSpace(backend), ":")
-	if !ok || !backendKind.MatchString(kind) {
+	if !ok || !backendKinds[kind] {
 		return "", false
 	}
 	repo, _, _ = strings.Cut(repo, "[")
@@ -375,8 +379,8 @@ func (e Env) askMise(ctx context.Context, mc miseCopy, path string) (miseAdvice,
 				if name == mc.name {
 					// mise lists orca-bots from another config than the one that ls named, as where the config
 					// changed between the two calls: the answer is not one, and the command stands with no
-					// release.
-					advice.held = false
+					// release, and no config that the command would edit.
+					advice.held, advice.config = false, ""
 				}
 				continue
 			}
