@@ -362,6 +362,14 @@ func (e Env) askMise(ctx context.Context, mc miseCopy, path string) (miseAdvice,
 			// mise names a config here, and no command that a person runs can name the folder to upgrade it from.
 			return miseAdvice{}, false
 		}
+		if v.global {
+			// A project's config that asks for this same copy, where orca-bots runs, selects it there as much as the
+			// global config does, and the global command would leave the project's request as it is: mise cannot
+			// say which config the command should edit.
+			if project, _, ok := e.miseConfig(ctx, mise, miseView{}, mc.name, path); !ok || (project != "" && project != config) {
+				return miseAdvice{}, false
+			}
+		}
 		advice := miseAdvice{command: v.upgrade + mc.name}
 		// The config's path goes into a line on a terminal, so one with a control character is left out.
 		if !v.global && strings.IndexFunc(config, unicode.IsControl) < 0 {
