@@ -8,6 +8,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -306,5 +308,111 @@ func TestMineSaysWhetherTheLockIsStillThisProcesss(t *testing.T) {
 	}
 	if held.Mine() {
 		t.Error("a lock whose file is gone counts as this one's")
+	}
+}
+
+// Two processes take the lock at one time. The one that loses reads a whole lock, and is told who holds it: a
+// lock that was created first and written after could be read empty in between, and called unreadable.
+func TestALockIsNeverReadHalfWritten(t *testing.T) {
+	for round := range 300 {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "update.lock")
+		errs := make([]error, 2)
+		var wg sync.WaitGroup
+		for i := range errs {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				_, errs[i] = Take(path, options(100+i, 100, 101))
+			}()
+		}
+		wg.Wait()
+		// One takes the lock, and the other is told that the winner holds it.
+		won, lost := errs[0], errs[1]
+		if won != nil {
+			won, lost = lost, won
+		}
+		var held *Held
+		if won != nil || !errors.As(lost, &held) || (held.Pid != 100 && held.Pid != 101) {
+			t.Fatalf("round %d: the two takes gave %v and %v, want one lock and one Held", round, errs[0], errs[1])
+		}
+		if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+			t.Fatalf("round %d: the folder holds %v, %v, want the lock alone", round, entries, err)
+		}
+	}
+}
+
+// A file system that refuses a hard link, such as exFAT, still takes the lock: created exclusively, then written.
+func TestALockIsTakenWhereAHardLinkIsRefused(t *testing.T) {
+	link = func(string, string) error { return &os.LinkError{Op: "link", Err: syscall.EPERM} }
+	t.Cleanup(func() { link = os.Link })
+	dir := t.TempDir()
+	path := filepath.Join(dir, "update.lock")
+	if _, err := Take(path, options(100)); err != nil {
+		t.Fatalf("Take = %v", err)
+	}
+	if b, err := os.ReadFile(path); err != nil || string(b) != `{"pid":100,"started_at":"2026-11-21T09:30:00.123Z"}`+"\n" {
+		t.Errorf("the lock holds %q, %v", b, err)
+	}
+	if entries, err := os.ReadDir(dir); err != nil || len(entries) != 1 {
+		t.Errorf("the folder holds %v, %v, want the lock alone", entries, err)
+	}
+	var held *Held
+	if _, err := Take(path, options(101, 100)); !errors.As(err, &held) || held.Pid != 100 {
+		t.Errorf("a second Take = %v, want the first one's Held", err)
+	}
+}
+
+// A lock that was created in place is empty until its taker writes it. Another taker reads it again for a
+// moment, and is told who holds it, and not that it is unreadable.
+func TestALockThatIsWrittenAMomentLaterIsReadWhole(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "update.lock")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	written := make(chan error, 1)
+	go func() {
+		time.Sleep(wholeWait)
+		written <- os.WriteFile(path, []byte(`{"pid":100,"started_at":"2026-11-21T09:30:00.123Z"}`+"\n"), 0o644)
+	}()
+	_, err := Take(path, options(101, 100))
+	if werr := <-written; werr != nil {
+		t.Fatal(werr)
+	}
+	var held *Held
+	if !errors.As(err, &held) || held.Pid != 100 {
+		t.Errorf("Take = %#v, want the Held of pid 100", err)
+	}
+}
+
+// A process that reads the lock while another takes it, as lock.Clear does, never finds it empty: the file appears
+// under its name whole. An empty one would read as no lock, and Clear would remove the taker's lock.
+func TestALockIsNeverSeenEmpty(t *testing.T) {
+	for round := range 300 {
+		path := filepath.Join(t.TempDir(), "update.lock")
+		done := make(chan struct{})
+		empty := make(chan bool, 1)
+		go func() {
+			for {
+				select {
+				case <-done:
+					empty <- false
+					return
+				default:
+				}
+				if b, err := os.ReadFile(path); err == nil && len(b) == 0 {
+					empty <- true
+					return
+				}
+			}
+		}()
+		_, err := Take(path, options(100))
+		close(done)
+		if err != nil {
+			t.Fatalf("round %d: Take = %v", round, err)
+		}
+		if <-empty {
+			t.Fatalf("round %d: the lock was read empty while it was taken", round)
+		}
 	}
 }
