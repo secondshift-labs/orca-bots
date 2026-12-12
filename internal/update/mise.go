@@ -348,8 +348,14 @@ func (e Env) views() []miseView {
 // names the config and then cannot say whether it has a newer release, the command for that config stands,
 // with no release. It returns false where mise cannot be asked at all, and the caller guesses.
 func (e Env) askMise(ctx context.Context, mc miseCopy, path string) (miseAdvice, bool) {
-	mise, err := e.Run.LookPath("mise")
-	if err != nil || e.overridden(mc.name) || !trustedProgram(mise) {
+	found, err := e.Run.LookPath("mise")
+	if err != nil || e.overridden(mc.name) {
+		return miseAdvice{}, false
+	}
+	// Every call runs the program that was checked, by its resolved path, so a link that somebody changes after
+	// the check runs nothing else.
+	mise, ok := trustedProgram(found)
+	if !ok {
 		return miseAdvice{}, false
 	}
 	asked := false
@@ -419,24 +425,24 @@ func (e Env) askMise(ctx context.Context, mc miseCopy, path string) (miseAdvice,
 
 // trustedProgram says whether the program at path, through its links, is one that only this user or root can
 // change: the file and its folder are owned by one of them, and neither a group nor anybody else can write
-// them. orca-bots runs mise as the user, so a mise that somebody else put on the PATH is not run.
-func trustedProgram(path string) bool {
+// them. It returns the resolved path, which the caller runs. orca-bots runs mise as the user, so a mise that somebody else put on the PATH is not run.
+func trustedProgram(path string) (string, bool) {
 	resolved, err := filepath.EvalSymlinks(path)
 	if err != nil {
-		return false
+		return "", false
 	}
 	me := uint32(os.Getuid()) //nolint:gosec // G115: a user id fits.
 	for _, p := range []string{resolved, filepath.Dir(resolved)} {
 		info, err := os.Stat(p)
 		if err != nil {
-			return false
+			return "", false
 		}
 		st, ok := info.Sys().(*syscall.Stat_t)
 		if !ok || (st.Uid != me && st.Uid != 0) || info.Mode().Perm()&0o022 != 0 {
-			return false
+			return "", false
 		}
 	}
-	return true
+	return resolved, true
 }
 
 // simpleName is a tool's name that mise reads from a variable of the session's: MISE_<NAME>_VERSION.

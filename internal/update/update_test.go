@@ -1442,8 +1442,9 @@ func TestAMiseInstallIsToldWhatMiseAnswers(t *testing.T) {
 	}{
 		"the global config":  {"/home/u/.config/mise/config.toml", "", "", true, "3.5.0", "", "run `mise upgrade --global --bump orca-bots`, which installs 3.5.0", "mise upgrade --global --bump orca-bots, which installs 3.5.0"},
 		"a project's config": {"", "/proj/mise.toml", "", true, "3.4.2", "", "run `mise upgrade --bump orca-bots`, which installs 3.4.2 and edits /proj/mise.toml", "mise upgrade --bump orca-bots, which installs 3.4.2 and edits /proj/mise.toml"},
-		// A held release gets no notice, and update's refusal still names the command: orca-bots can be current.
-		"a held release": {"/home/u/.config/mise/config.toml", "", "", false, "", "", "", "mise upgrade --global --bump orca-bots"},
+		// A held release gets no notice, and update is not refused: mise has nothing newer to install, and update
+		// does its last step, as for a current binary.
+		"a held release": {"/home/u/.config/mise/config.toml", "", "", false, "", "", "", ""},
 		"no config":      {"", "", "", false, "", "", "run `mise use -g github:secondshift-labs/orca-bots@latest`", "mise use -g github:secondshift-labs/orca-bots@latest"},
 		// bump is the request at the config's precision, and latest the release, which the line names.
 		"a request of a minor": {"/home/u/.config/mise/config.toml", "", "", true, "3.5", "", "run `mise upgrade --global --bump orca-bots`, which installs 3.5.2", "mise upgrade --global --bump orca-bots, which installs 3.5.2"},
@@ -1517,7 +1518,11 @@ func TestAMiseInstallIsToldWhatMiseAnswers(t *testing.T) {
 			}
 			m.env.Run = proc.OS{}
 			_, err = Install(context.Background(), m.env)
-			if r := refusal(t, err); r.Fix != c.fix+", then "+finish {
+			if c.fix == "" {
+				if err != nil {
+					t.Errorf("update = %v, want no refusal where mise has nothing newer", err)
+				}
+			} else if r := refusal(t, err); r.Fix != c.fix+", then "+finish {
 				t.Errorf("update's refusal: %+v, want the fix %q", r, c.fix)
 			}
 		})
@@ -2058,13 +2063,20 @@ func TestOnlyATrustedMiseIsRun(t *testing.T) {
 	if err := os.Symlink(mise, link); err != nil {
 		t.Fatal(err)
 	}
-	if !trustedProgram(mise) || !trustedProgram(link) || !trustedProgram("/bin/sh") {
-		t.Errorf("trustedProgram refused a mise of the user's, a link to it, or root's /bin/sh")
+	resolved, err := filepath.EvalSymlinks(mise)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := trustedProgram(link); !ok || got != resolved {
+		t.Errorf("trustedProgram(a link to the user's mise) = %q, %v; want the resolved %q, which the caller runs", got, ok, resolved)
+	}
+	if _, ok := trustedProgram("/bin/sh"); !ok {
+		t.Error("trustedProgram refused root's /bin/sh")
 	}
 	if err := os.Chmod(mise, 0o775); err != nil {
 		t.Fatal(err)
 	}
-	if trustedProgram(mise) {
+	if _, ok := trustedProgram(mise); ok {
 		t.Error("trustedProgram took a mise that a group can write")
 	}
 	if err := os.Chmod(mise, 0o755); err != nil {
@@ -2073,14 +2085,31 @@ func TestOnlyATrustedMiseIsRun(t *testing.T) {
 	if err := os.Chmod(dir, 0o777); err != nil {
 		t.Fatal(err)
 	}
-	if trustedProgram(mise) {
+	if _, ok := trustedProgram(mise); ok {
 		t.Error("trustedProgram took a mise in a folder that anybody can write")
 	}
-	if trustedProgram(filepath.Join(dir, "missing")) {
+	if _, ok := trustedProgram(filepath.Join(dir, "missing")); ok {
 		t.Error("trustedProgram took a mise that is not there")
 	}
+	// askMise runs the mise that it checked by its resolved path, so that a link changed after the check runs
+	// nothing else.
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(mise, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	ran := &linkedMise{path: link}
+	e := Env{Settings: settings.Env{Home: "/home/u"}, Run: ran}
+	e.askMise(context.Background(), miseCopy{name: "orca-bots", backend: miseName}, "/data/mise/installs/orca-bots/3.4.0/orca-bots")
+	if len(ran.names) == 0 || slices.IndexFunc(ran.names, func(n string) bool { return n != resolved }) >= 0 {
+		t.Errorf("askMise ran %q, want only the resolved %q", ran.names, resolved)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
 	// askMise asks no mise that it does not trust, and the caller guesses.
-	e := Env{Settings: settings.Env{Home: "/home/u"}, Run: untrustedMise{path: mise}}
+	e = Env{Settings: settings.Env{Home: "/home/u"}, Run: untrustedMise{path: mise}}
 	if a, ok := e.askMise(context.Background(), miseCopy{name: "orca-bots", backend: miseName}, "/data/mise/installs/orca-bots/3.4.0/orca-bots"); ok {
 		t.Errorf("askMise = %+v, true; want no answer from a mise that it does not trust", a)
 	}
@@ -2201,4 +2230,18 @@ func TestAManagedCopyWithNothingNewerIsNotRefused(t *testing.T) {
 			t.Errorf("with %s out: %+v, %v; want nothing installed and no refusal", latest, got, err)
 		}
 	}
+}
+
+// linkedMise is a Runner whose mise is a link at path, and which records the program that each call runs.
+type linkedMise struct {
+	miseAt
+	path  string
+	names []string
+}
+
+func (l *linkedMise) LookPath(string) (string, error) { return l.path, nil }
+
+func (l *linkedMise) Capture(_ context.Context, c proc.Cmd) (proc.Result, error) {
+	l.names = append(l.names, c.Name)
+	return proc.Result{Stdout: []byte(`[]`)}, nil
 }
