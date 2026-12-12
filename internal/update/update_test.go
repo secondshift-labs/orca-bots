@@ -1891,7 +1891,8 @@ func (miseAt) LookPath(name string) (string, error) {
 	if name != "mise" {
 		return "", proc.ErrNotFound
 	}
-	return "/bin/mise", nil
+	// A program that root owns, which trustedProgram lets run.
+	return "/bin/sh", nil
 }
 
 func (f miseAt) Capture(_ context.Context, c proc.Cmd) (proc.Result, error) {
@@ -2034,6 +2035,67 @@ func TestReadMarkerReadsOnlyTheOwnersMarker(t *testing.T) {
 	if _, ok := readMarker(link, me); ok {
 		t.Error("readMarker read a marker through a link")
 	}
+	// Nor is one that a group can write, whose owner says nothing of who changed it.
+	if err := os.Chmod(path, 0o664); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readMarker(path, me); ok {
+		t.Error("readMarker read a marker that a group can write")
+	}
+}
+
+// orca-bots runs only a mise that this user or root owns, and that no group and nobody else can write, nor its folder.
+func TestOnlyATrustedMiseIsRun(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mise := filepath.Join(dir, "mise")
+	if err := os.WriteFile(mise, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "mise")
+	if err := os.Symlink(mise, link); err != nil {
+		t.Fatal(err)
+	}
+	if !trustedProgram(mise) || !trustedProgram(link) || !trustedProgram("/bin/sh") {
+		t.Errorf("trustedProgram refused a mise of the user's, a link to it, or root's /bin/sh")
+	}
+	if err := os.Chmod(mise, 0o775); err != nil {
+		t.Fatal(err)
+	}
+	if trustedProgram(mise) {
+		t.Error("trustedProgram took a mise that a group can write")
+	}
+	if err := os.Chmod(mise, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if trustedProgram(mise) {
+		t.Error("trustedProgram took a mise in a folder that anybody can write")
+	}
+	if trustedProgram(filepath.Join(dir, "missing")) {
+		t.Error("trustedProgram took a mise that is not there")
+	}
+	// askMise asks no mise that it does not trust, and the caller guesses.
+	e := Env{Settings: settings.Env{Home: "/home/u"}, Run: untrustedMise{path: mise}}
+	if a, ok := e.askMise(context.Background(), miseCopy{name: "orca-bots", backend: miseName}, "/data/mise/installs/orca-bots/3.4.0/orca-bots"); ok {
+		t.Errorf("askMise = %+v, true; want no answer from a mise that it does not trust", a)
+	}
+}
+
+// untrustedMise is a Runner whose mise is at path, and which answers every call with a config that asks for orca-bots.
+type untrustedMise struct {
+	miseAt
+	path string
+}
+
+func (u untrustedMise) LookPath(string) (string, error) { return u.path, nil }
+
+func (untrustedMise) Capture(context.Context, proc.Cmd) (proc.Result, error) {
+	return proc.Result{Stdout: []byte(`[{"version":"3.4.0","install_path":"/data/mise/installs/orca-bots/3.4.0","source":{"path":"/home/u/.config/mise/config.toml"}}]`)}, nil
 }
 
 // A marker of a kind that is none of mise's backends identifies no tool, and the look goes on above it to orca-bots'
