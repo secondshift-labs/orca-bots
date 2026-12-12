@@ -179,11 +179,12 @@ func markerRepo(backend string) (string, bool) {
 }
 
 // readMarker reads a marker that is a regular file, up to markerMax. It opens the file without blocking, so
-// that a pipe or a device in a marker's place cannot hold the command that looked. Only a marker that owner,
+// that a pipe or a device in a marker's place cannot hold the command that looked, and without following a link, whose
+// target's owner says nothing of who put the link there. Only a marker that owner,
 // the binary's owner, or root owns is read: mise writes it as the user that installs the binary, and another
 // user who can write a shared folder above the binary could otherwise stop orca-bots from updating it.
 func readMarker(path string, owner uint32) ([]byte, bool) {
-	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NONBLOCK, 0) //nolint:gosec // G304: a fixed name in the binary's own folders.
+	f, err := os.OpenFile(path, os.O_RDONLY|unix.O_NONBLOCK|unix.O_NOFOLLOW, 0) //nolint:gosec // G304: a fixed name in the binary's own folders.
 	if err != nil {
 		return nil, false
 	}
