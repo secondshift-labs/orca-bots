@@ -120,7 +120,7 @@ func miseInstall(path string) (miseCopy, int) {
 			backend := markerValue(data, m.backend)
 			repo, ok := markerRepo(backend)
 			if !ok {
-				// No backend to read: the marker says nothing, and a marker above it may.
+				// No tool to read: the marker says nothing, and a marker above it, or the path, may.
 				continue
 			}
 			if !strings.EqualFold(repo, miseRepo) {
@@ -141,18 +141,34 @@ func miseInstall(path string) (miseCopy, int) {
 	}
 }
 
-// markerRepo returns the repository that a backend of mise's names, such as github:secondshift-labs/orca-bots,
-// aqua:… or ubi:…[exe=orca-bots], and false for a backend that names none. GitHub reads a repository's name in
-// any case, so the caller compares it so.
+// backendKind is what the part of a mise backend before its colon looks like: github, aqua, core, npm and the
+// like.
+var backendKind = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// repoBackends are mise's backends whose tool is a repository, and repoPath is what such a tool looks like:
+// owner/name, or more parts, as for a GitLab subgroup or an aqua package.
+var (
+	repoBackends = map[string]bool{"github": true, "gitlab": true, "forgejo": true, "aqua": true, "ubi": true}
+	repoPath     = regexp.MustCompile(`^[A-Za-z0-9_.-]+(/[A-Za-z0-9_.-]+)+$`)
+)
+
+// markerRepo returns the tool that a backend of mise's names, such as the repository of
+// github:secondshift-labs/orca-bots, aqua:… or ubi:…[exe=orca-bots], or the package of core:node, and false for a
+// backend that identifies no tool: none, a kind that is no backend's, or a repository backend with no
+// repository. Only a tool that it identifies can say that the binary is another tool's. GitHub reads a
+// repository's name in any case, so the caller compares it so.
 func markerRepo(backend string) (string, bool) {
-	_, repo, ok := strings.Cut(backend, ":")
-	if !ok {
+	kind, repo, ok := strings.Cut(strings.TrimSpace(backend), ":")
+	if !ok || !backendKind.MatchString(kind) {
 		return "", false
 	}
 	repo, _, _ = strings.Cut(repo, "[")
 	repo, _, _ = strings.Cut(repo, "@")
 	repo = strings.TrimSpace(repo)
-	return repo, repo != ""
+	if repoBackends[kind] {
+		return repo, repoPath.MatchString(repo)
+	}
+	return repo, toolName.MatchString(repo)
 }
 
 // readMarker reads a marker that is a regular file, up to markerMax. It opens the file without blocking, so

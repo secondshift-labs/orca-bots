@@ -667,8 +667,13 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 		{"w/orca-bots", "4.1.0/orca-bots", "short = \"orca-bots; touch pwned\"\nfull = \"github:secondshift-labs/orca-bots\"\n", "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
 		// GitHub reads a repository's name in any case, and mise keeps the case it was given.
 		{"v/orca-bots", "4.1.0/orca-bots", "short = \"orca-bots\"\nfull = \"github:SecondShift-Labs/Orca-Bots\"\n", "mise upgrade --bump orca-bots, or mise use -g github:SecondShift-Labs/Orca-Bots@latest where no mise config names orca-bots"},
-		// A marker with no backend says nothing, and the path, which says mise, decides.
+		// A marker with no backend, or one that identifies no tool, says nothing, and the path, which says mise,
+		// decides: a GitHub backend with no repository, an empty one, a name with a space, or no backend's kind.
 		{"u/mise/installs/orca-bots", "3.4.0/orca-bots", "short = \"orca-bots\"\n", "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+		{"t/mise/installs/orca-bots", "3.4.0/orca-bots", "short = \"orca-bots\"\nfull = \"github:nobody\"\n", "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+		{"s/mise/installs/orca-bots", "3.4.0/orca-bots", "short = \"orca-bots\"\nfull = \"github:\"\n", "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+		{"r/mise/installs/orca-bots", "3.4.0/orca-bots", "short = \"orca-bots\"\nfull = \"core:no de\"\n", "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
+		{"q/mise/installs/orca-bots", "3.4.0/orca-bots", "short = \"orca-bots\"\nfull = \"Git Hub:secondshift-labs/node\"\n", "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
 		// The identity layout keeps the name in .mise-install.toml, in the install's own folder, which below
 		// is the tool's.
 		{"z/installs/orca-bots-hlencrst", "orca-bots", "", "mise upgrade --bump orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots"},
