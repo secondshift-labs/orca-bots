@@ -653,7 +653,7 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 		}
 		m.env.Executable = func() (string, error) { return managed, nil }
 		_, err = Install(context.Background(), m.env)
-		if r := refusal(t, err); r.Fix != fix {
+		if r := refusal(t, err); r.Fix != fix+", then "+finish {
 			t.Errorf("%s: %+v, want the fix %q", path, r, fix)
 		}
 	}
@@ -696,7 +696,7 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 		}
 		m.env.Executable = func() (string, error) { return managed, nil }
 		_, err = Install(context.Background(), m.env)
-		if r := refusal(t, err); r.Fix != c.fix || !strings.Contains(r.Msg, "was installed by mise") {
+		if r := refusal(t, err); r.Fix != c.fix+", then "+finish || !strings.Contains(r.Msg, "was installed by mise") {
 			t.Errorf("%s with a marker: %+v, want the fix %q", c.tool, r, c.fix)
 		}
 	}
@@ -721,7 +721,7 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 		}
 		m.env.Executable = func() (string, error) { return managed, nil }
 		_, err = Install(context.Background(), m.env)
-		if r := refusal(t, err); r.Fix != "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots" {
+		if r := refusal(t, err); r.Fix != "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots, then orca-bots update" {
 			t.Errorf("%s below another tool's marker: %+v", c.path, r)
 		}
 	}
@@ -740,7 +740,7 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 	}
 	m.env.Executable = func() (string, error) { return cellar, nil }
 	_, err = Install(context.Background(), m.env)
-	if r := refusal(t, err); r.Fix != "brew upgrade orca-bots" {
+	if r := refusal(t, err); r.Fix != "brew upgrade orca-bots, then orca-bots update" {
 		t.Errorf("Homebrew's Cellar below another tool's marker: %+v", r)
 	}
 	// A binary that somebody put into Homebrew's bin folder is not Homebrew's, and is updated like any other.
@@ -1402,7 +1402,7 @@ func TestTheUpdateInTheBackgroundObeysItsSettings(t *testing.T) {
 			t.Fatal(err)
 		}
 		kept.env.Executable = func() (string, error) { return elsewhere, nil }
-		if got := after(kept); got != "orca-bots 3.5.0 is out, and this is 3.4.0; "+run || len(back.started) != 0 {
+		if got := after(kept); got != "orca-bots 3.5.0 is out, and this is 3.4.0; "+run+", then `"+finish+"`" || len(back.started) != 0 {
 			t.Errorf("under %s: %q, %d updates started", tool, got, len(back.started))
 		}
 		if st, _ := ReadState(kept.env.Settings); st.Auto != nil {
@@ -1510,14 +1510,14 @@ func TestAMiseInstallIsToldWhatMiseAnswers(t *testing.T) {
 			back := m.background()
 			want := ""
 			if c.notice != "" {
-				want = "orca-bots 3.5.0 is out, and this is 3.4.0; " + c.notice
+				want = "orca-bots 3.5.0 is out, and this is 3.4.0; " + c.notice + ", then `" + finish + "`"
 			}
 			if got := after(m); got != want || len(back.started) != 0 {
 				t.Errorf("the notice = %q, with %d updates started; want %q", got, len(back.started), want)
 			}
 			m.env.Run = proc.OS{}
 			_, err = Install(context.Background(), m.env)
-			if r := refusal(t, err); r.Fix != c.fix {
+			if r := refusal(t, err); r.Fix != c.fix+", then "+finish {
 				t.Errorf("update's refusal: %+v, want the fix %q", r, c.fix)
 			}
 		})
@@ -1549,7 +1549,7 @@ func TestAMiseThatHangsHoldsTheCommandNoLongerThanTheLook(t *testing.T) {
 	if took := time.Since(start); took > 5*time.Second {
 		t.Errorf("the command waited %v for mise, want about the look's second", took)
 	}
-	if want := "orca-bots 3.5.0 is out, and this is 3.4.0; run `mise upgrade --bump orca-bots`, or `mise use -g github:secondshift-labs/orca-bots@latest` where no mise config names orca-bots"; got != want {
+	if want := "orca-bots 3.5.0 is out, and this is 3.4.0; run `mise upgrade --bump orca-bots`, or `mise use -g github:secondshift-labs/orca-bots@latest` where no mise config names orca-bots, then `orca-bots update`"; got != want {
 		t.Errorf("the notice = %q, want %q", got, want)
 	}
 }
@@ -2172,5 +2172,33 @@ func TestTheSameCopyInTwoConfigsLeavesTheGuess(t *testing.T) {
 				t.Errorf("askMise = %+v, %v; want %v", a, ok, c.ok)
 			}
 		})
+	}
+}
+
+// A binary that mise or Homebrew installed, with nothing newer than it, as after that tool installed the release, is
+// not refused: update does its last step, which brings the plugin and the bots to this release. With a newer release,
+// update refuses and names the tool's command, then update.
+func TestAManagedCopyWithNothingNewerIsNotRefused(t *testing.T) {
+	for latest, refused := range map[string]bool{"v3.5.0": false, "v3.6.0": true} {
+		m := newMachine(t, "3.5.0")
+		m.gh.Add("gh", standin.Answer{When: []string{"release", "view"}, Stdout: `{"tagName":"` + latest + `"}`})
+		cellar := filepath.Join(t.TempDir(), "opt/homebrew/Cellar/orca-bots/3.5.0/bin/orca-bots")
+		if err := os.MkdirAll(filepath.Dir(cellar), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(cellar, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		m.env.Executable = func() (string, error) { return cellar, nil }
+		got, err := Install(context.Background(), m.env)
+		if refused {
+			if r := refusal(t, err); r.Fix != "brew upgrade orca-bots, then orca-bots update" || !r.Managed {
+				t.Errorf("with %s out: %+v, want Homebrew's command, then update", latest, r)
+			}
+			continue
+		}
+		if err != nil || got.Installed || got.From != "3.5.0" || got.To != "3.5.0" {
+			t.Errorf("with %s out: %+v, %v; want nothing installed and no refusal", latest, got, err)
+		}
 	}
 }
