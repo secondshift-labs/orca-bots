@@ -700,6 +700,31 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 			t.Errorf("%s with a marker: %+v, want the fix %q", c.tool, r, c.fix)
 		}
 	}
+	// Another tool's marker never lifts the refusal of a path that says mise: one inside another tool's mise
+	// install, or one that somebody put in a shared folder above mise's installs folder, whose own tool folder
+	// holds no marker.
+	for _, c := range []struct{ path, marker string }{
+		{"mise/installs/node/22.1.0/bin/orca-bots", "mise/installs/node/.mise.backend.toml"},
+		{"shared/mise/installs/orca-bots/3.4.0/orca-bots", "shared/.mise.backend.toml"},
+	} {
+		m = newMachine(t, "3.4.0")
+		top := t.TempDir()
+		managed := filepath.Join(top, c.path)
+		if err := os.MkdirAll(filepath.Dir(managed), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(managed, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(top, c.marker), []byte("short = \"node\"\nfull = \"core:node\"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m.env.Executable = func() (string, error) { return managed, nil }
+		_, err = Install(context.Background(), m.env)
+		if r := refusal(t, err); r.Fix != "mise upgrade --bump github:secondshift-labs/orca-bots, or mise use -g github:secondshift-labs/orca-bots@latest where no mise config names orca-bots" {
+			t.Errorf("%s below another tool's marker: %+v", c.path, r)
+		}
+	}
 	// Homebrew's Cellar is Homebrew's whatever marker sits above it.
 	m = newMachine(t, "3.4.0")
 	cellarTop := t.TempDir()
@@ -719,9 +744,10 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 		t.Errorf("Homebrew's Cellar below another tool's marker: %+v", r)
 	}
 	// A binary that somebody put into Homebrew's bin folder is not Homebrew's, and is updated like any other.
-	// So is one in a folder of one's own whose name ends as mise's folder for orca-bots does, one inside another
-	// tool's mise install, and one below a pipe in a marker's place, which the look must not wait on.
-	for _, path := range []string{"opt/homebrew/bin/orca-bots", "bin/vendor-secondshift-labs-orca-bots/orca-bots", "mise/installs/node/22.1.0/bin/orca-bots", "tools/orca-bots-helper/1.0.0/orca-bots", "piped/4.1.0/orca-bots"} {
+	// So is one in a folder of one's own whose name ends as mise's folder for orca-bots does, one below another
+	// tool's marker away from mise's installs folder, and one below a pipe in a marker's place, which the look
+	// must not wait on.
+	for _, path := range []string{"opt/homebrew/bin/orca-bots", "bin/vendor-secondshift-labs-orca-bots/orca-bots", "tools/orca-bots-helper/1.0.0/orca-bots", "piped/4.1.0/orca-bots"} {
 		m = newMachine(t, "3.4.0")
 		top := t.TempDir()
 		byHand := filepath.Join(top, path)
@@ -729,11 +755,6 @@ func TestTheRefusalsNameTheCommandToRun(t *testing.T) {
 			t.Fatal(err)
 		}
 		switch {
-		case strings.HasPrefix(path, "mise/installs/node/"):
-			// Another tool's marker wins over the path, which says mise.
-			if err := os.WriteFile(filepath.Join(top, "mise/installs/node/.mise.backend.toml"), []byte("short = \"node\"\nfull = \"core:node\"\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
 		case strings.HasPrefix(path, "tools/orca-bots-helper/"):
 			// A repository whose name starts as orca-bots' is another tool.
 			if err := os.WriteFile(filepath.Join(top, "tools/orca-bots-helper/.mise.backend.toml"), []byte("full = \"github:secondshift-labs/orca-bots-helper\"\n"), 0o644); err != nil {
