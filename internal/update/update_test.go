@@ -2007,3 +2007,22 @@ func TestAMiseAnswerThatCannotNameTheConfigLeavesTheGuess(t *testing.T) {
 		})
 	}
 }
+
+// A marker counts only where the binary's owner, or root, owns it: another user who can write a shared folder
+// above the binary cannot stop orca-bots from updating it.
+func TestReadMarkerReadsOnlyTheOwnersMarker(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root owns every marker that it writes, and root's markers count")
+	}
+	path := filepath.Join(t.TempDir(), ".mise.backend.toml")
+	if err := os.WriteFile(path, []byte("full = \"github:secondshift-labs/orca-bots\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	me := uint32(os.Getuid()) //nolint:gosec // G115: a user id fits.
+	if _, ok := readMarker(path, me); !ok {
+		t.Error("readMarker skipped a marker that the binary's owner owns")
+	}
+	if _, ok := readMarker(path, me+1); ok {
+		t.Error("readMarker read a marker that another user owns")
+	}
+}
