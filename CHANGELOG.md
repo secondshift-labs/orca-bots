@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.0.1](https://github.com/secondshift-labs/orca-bots/compare/v1.0.0...v1.0.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **lock:** write the lock whole before it takes its name ([cdaf453](https://github.com/secondshift-labs/orca-bots/commit/cdaf4531e817725f8ca425ca250d25ff94c6a7f20e7503fd95caf442cd3fd87f))
+* **update:** bring the plugin and bots up after mise or brew upgrades ([bd0dad0](https://github.com/secondshift-labs/orca-bots/commit/bd0dad0db48e97e90e5bb33d98b62d98aaaae702f67d125e796dd57bd4fbef40))
+* **update:** check every folder above mise up to the root ([ad28a70](https://github.com/secondshift-labs/orca-bots/commit/ad28a70d0f3ea0148da5db9aedc48fb61e7a3526f68f3735b58337c1ada219cd))
+* **update:** guess where two configs ask for the copy that runs ([3d70027](https://github.com/secondshift-labs/orca-bots/commit/3d7002764343c6c27f195c1ebec637edb9a603516992e7b95a6abc0b63c2e0b0))
+* **update:** keep the path's refusal below another tool's marker ([41d543d](https://github.com/secondshift-labs/orca-bots/commit/41d543dea5fdcdc99ac5cfcddb67cc4dbebf8a222074c7d54e538b81045b2352))
+* **update:** know a marker only by a kind of backend that mise has ([99acdd2](https://github.com/secondshift-labs/orca-bots/commit/99acdd2c22da046a46d243d76e054ac7d375b36c91f4ff670075135c40a36b6e))
+* **update:** let only a marker that identifies a tool name another ([3ad12f2](https://github.com/secondshift-labs/orca-bots/commit/3ad12f2088fa0901d1bc027bffc0a2b5d60e6a0460076f2d4b461a0510605424))
+* **update:** name the mise or brew command in the release notice ([4602092](https://github.com/secondshift-labs/orca-bots/commit/4602092564bb60b37c309325b86d484c4e1f52944d8c0e0d69ea68c2cf72d411))
+* **update:** read a mise marker without following a link ([7e31578](https://github.com/secondshift-labs/orca-bots/commit/7e315787b8a627c3723e4ef672bbbfdb4de01ab6d6f7dd58e635230859791991))
+* **update:** read every mise ls entry before saying no config asks ([f17d677](https://github.com/secondshift-labs/orca-bots/commit/f17d67756e3507e9aa08e8278406a48051c1adf67de4e8d26dc510ce6770de53))
+* **update:** read only a marker that the binary's owner owns ([bc2bb46](https://github.com/secondshift-labs/orca-bots/commit/bc2bb4630d48e108dbe690af95bfe23cd3dfd19a70868599eec6210d278c5a59))
+* **update:** run the mise that was checked, and finish a held release ([3dd5adf](https://github.com/secondshift-labs/orca-bots/commit/3dd5adfb0f73e92cccbcdad70189448e38c912ee1f356c29ae6aafd6529b0b2d))
+* **update:** take mise's answer only where it names the config ([231298b](https://github.com/secondshift-labs/orca-bots/commit/231298b6f18d3804e72c07a4de6103171108a43bb85d16c0b66d1240a52c4856))
+* **update:** trust only a mise and a marker that others cannot change ([23ce723](https://github.com/secondshift-labs/orca-bots/commit/23ce723029b35e6dd3e324ed4c9971453e4e12220855f1b458b41fe1aa428026))
+
 ## 1.0.0 (2026-12-11)
 
 

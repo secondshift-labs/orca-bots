@@ -1,6 +1,6 @@
 ---
 name: orca-bots-gadfly-review
-version: 1.0.0 # x-release-please-version
+version: 1.0.1 # x-release-please-version
 description: >-
   Set up, check and keep the gadfly review bot: the Orca bot that runs gadfly's review sweep every hour, and `gadfly update` and `orca-bots update` once a day. Covers `orca-bots gadfly-review status`, `setup`, `update`, `print`, `precheck` and `image`, the bot's settings under `gadfly-review.`, its prechecks, the defaults that a gadfly flavor gives it, and how it takes over a bot that `gadfly bot` set up. Trigger on: "set up the review bot", "is the gadfly bot running", "why did the sweep not run", "why was the sweep skipped", "the bot's automations are out of date", "move my gadfly bot to orca-bots", "gadfly bot is gone", "change the bot's schedule", or any question about the gadfly review bot. It reviews nothing itself: to review code use gadfly's skills, and to run a sweep by hand use gadfly-review-batch.
 allowed-tools:
