@@ -329,14 +329,16 @@ func (e Env) views() []miseView {
 // with no release. It returns false where mise cannot be asked at all, and the caller guesses.
 func (e Env) askMise(ctx context.Context, mc miseCopy, path string) (miseAdvice, bool) {
 	mise, err := e.Run.LookPath("mise")
-	if err != nil {
+	if err != nil || e.overridden(mc.name) {
 		return miseAdvice{}, false
 	}
+	asked := false
 	for _, v := range e.views() {
-		config, ok := e.miseConfig(ctx, mise, v, mc.name, path)
+		config, bound, ok := e.miseConfig(ctx, mise, v, mc.name, path)
 		if !ok {
 			return miseAdvice{}, false
 		}
+		asked = asked || bound
 		if config == "" {
 			continue
 		}
@@ -359,8 +361,14 @@ func (e Env) askMise(ctx context.Context, mc miseCopy, path string) (miseAdvice,
 			return advice, true
 		}
 		advice.held = true
-		for _, o := range outdated {
+		for name, o := range outdated {
 			if o.Source.Path != config {
+				if name == mc.name {
+					// mise lists orca-bots from another config than the one that ls named, as where the config
+					// changed between the two calls: the answer is not one, and the command stands with no
+					// release.
+					advice.held = false
+				}
 				continue
 			}
 			advice.held = false
@@ -373,34 +381,59 @@ func (e Env) askMise(ctx context.Context, mc miseCopy, path string) (miseAdvice,
 		}
 		return advice, true
 	}
+	if asked {
+		// A config asks for orca-bots, and for another copy than the one that runs, as where a copy runs by its path:
+		// mise cannot say which config this copy is, and that none asks for orca-bots would not be so.
+		return miseAdvice{}, false
+	}
 	return miseAdvice{command: "mise use -g " + mc.backend + "@latest"}, true
+}
+
+// simpleName is a tool's name that mise reads from a variable of the session's: MISE_<NAME>_VERSION.
+var simpleName = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+// overridden says whether the session sets MISE_<NAME>_VERSION for the tool that mise's config names name. mise
+// then answers with that version in the place of every config, so it cannot name the config that asks for orca-bots.
+// The name is checked with its dashes as they are and as underscores.
+func (e Env) overridden(name string) bool {
+	if e.Settings.Lookup == nil || !simpleName.MatchString(name) {
+		return false
+	}
+	upper := strings.ToUpper(name)
+	for _, variable := range []string{"MISE_" + strings.ReplaceAll(upper, "-", "_") + "_VERSION", "MISE_" + upper + "_VERSION"} {
+		if value, set := e.Settings.Lookup(variable); set && value != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // miseConfig returns the config that asks for the install which holds the binary at path, as mise sees it
 // from the view, or no text where none does. It returns false where mise could not be asked.
-func (e Env) miseConfig(ctx context.Context, mise string, v miseView, name, path string) (string, bool) {
+func (e Env) miseConfig(ctx context.Context, mise string, v miseView, name, path string) (config string, bound, ok bool) {
 	args := []string{"ls", "--json", name}
 	if v.global {
 		args = []string{"ls", "--global", "--json", name}
 	}
 	res, err := e.Run.Capture(ctx, proc.Cmd{Name: mise, Args: args, Dir: v.dir, Limit: miseLimit, MaxOutput: 1 << 20})
 	if err != nil || res.Status != 0 {
-		return "", false
+		return "", false, false
 	}
 	var entries []lsEntry
 	if err := json.Unmarshal(res.Stdout, &entries); err != nil {
-		return "", false
+		return "", false, false
 	}
 	for _, entry := range entries {
+		bound = bound || entry.Source.Path != ""
 		install := entry.InstallPath
 		if resolved, err := filepath.EvalSymlinks(install); err == nil {
 			install = resolved
 		}
 		if install != "" && strings.HasPrefix(path, install+string(filepath.Separator)) {
-			return entry.Source.Path, true
+			return entry.Source.Path, bound, true
 		}
 	}
-	return "", true
+	return "", bound, true
 }
 
 // advice says what installs the latest release over the binary at path that tool installed: Homebrew's
