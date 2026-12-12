@@ -419,17 +419,22 @@ func (e Env) miseConfig(ctx context.Context, mise string, v miseView, name, path
 	if err := json.Unmarshal(res.Stdout, &entries); err != nil {
 		return "", false, false
 	}
+	// Every entry is read, so that a config that asks for another copy counts in whatever order mise lists it.
+	matched := false
 	for _, entry := range entries {
 		bound = bound || entry.Source.Path != ""
+		if matched {
+			continue
+		}
 		install := entry.InstallPath
 		if resolved, err := filepath.EvalSymlinks(install); err == nil {
 			install = resolved
 		}
 		if install != "" && strings.HasPrefix(path, install+string(filepath.Separator)) {
-			return entry.Source.Path, bound, true
+			config, matched = entry.Source.Path, true
 		}
 	}
-	return "", bound, true
+	return config, bound, true
 }
 
 // advice says what installs the latest release over the binary at path that tool installed: Homebrew's
