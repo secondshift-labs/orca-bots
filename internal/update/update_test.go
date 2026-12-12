@@ -1977,6 +1977,8 @@ func TestAMiseAnswerThatCannotNameTheConfigLeavesTheGuess(t *testing.T) {
 		"the session's version":          {"MISE_ORCA_BOTS_VERSION", install, false},
 		"the session's version, dashed":  {"MISE_ORCA-BOTS_VERSION", install, false},
 		"a config that asks for another": {"", "/data/mise/installs/orca-bots/3.5.0", false},
+		// The copy that runs, which no config asks for, listed before one that a config asks for.
+		"a config that asks for another, listed second": {"", "", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			lookup := func(v string) (string, bool) {
@@ -1987,6 +1989,9 @@ func TestAMiseAnswerThatCannotNameTheConfigLeavesTheGuess(t *testing.T) {
 			}
 			e := Env{Settings: settings.Env{Home: "/home/u", Lookup: lookup}, Run: miseAt(func(dir string, args []string) string {
 				switch {
+				case args[0] == "ls" && slices.Contains(args, "--global") && c.installed == "":
+					return `[{"version":"3.4.0","install_path":"` + install + `"},` +
+						`{"version":"3.5.0","install_path":"/data/mise/installs/orca-bots/3.5.0","source":{"path":"/home/u/.config/mise/config.toml"}}]`
 				case args[0] == "ls" && slices.Contains(args, "--global"):
 					return `[{"version":"3.4.0","install_path":"` + c.installed + `","source":{"path":"/home/u/.config/mise/config.toml"}}]`
 				case args[0] == "outdated":
