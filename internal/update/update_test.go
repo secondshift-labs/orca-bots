@@ -2026,3 +2026,45 @@ func TestReadMarkerReadsOnlyTheOwnersMarker(t *testing.T) {
 		t.Error("readMarker read a marker that another user owns")
 	}
 }
+
+// A marker of a kind that is none of mise's backends identifies no tool, and the look goes on above it to orca-bots'
+// own marker.
+func TestAMarkerOfNoBackendsKindSaysNothing(t *testing.T) {
+	top := t.TempDir()
+	binary := filepath.Join(top, "sub", "4.1.0", "orca-bots")
+	if err := os.MkdirAll(filepath.Dir(binary), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for path, marker := range map[string]string{
+		filepath.Join(top, ".mise.backend.toml"):        "short = \"orca-bots\"\nfull = \"github:secondshift-labs/orca-bots\"\n",
+		filepath.Join(top, "sub", ".mise.backend.toml"): "full = \"nonsense:node\"\n",
+		binary: "#!/bin/sh\n",
+	} {
+		if err := os.WriteFile(path, []byte(marker), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if mc, found := miseInstall(binary); found != ownMarker || mc.name != "orca-bots" {
+		t.Errorf("miseInstall = %+v, %d; want orca-bots's own marker above the other kind's", mc, found)
+	}
+}
+
+// Where mise outdated lists orca-bots from another config than the one that mise ls named for a project, the advice
+// names neither a release nor the config that ls named, which the command may not edit.
+func TestAnotherConfigInMiseOutdatedNamesNoConfig(t *testing.T) {
+	const install = "/data/mise/installs/orca-bots/3.4.0"
+	e := Env{Settings: settings.Env{Home: "/home/u"}, Run: miseAt(func(dir string, args []string) string {
+		switch {
+		case args[0] == "ls" && dir == "":
+			return `[{"version":"3.4.0","install_path":"` + install + `","source":{"path":"/proj/mise.toml"}}]`
+		case args[0] == "outdated" && dir == "":
+			return `{"orca-bots":{"latest":"3.5.0","source":{"path":"/other/mise.toml"}}}`
+		}
+		return `[]`
+	})}
+
+	a, ok := e.askMise(context.Background(), miseCopy{name: "orca-bots", backend: miseName}, install+"/orca-bots")
+	if want := (miseAdvice{command: "mise upgrade --bump orca-bots"}); !ok || a != want {
+		t.Errorf("askMise = %+v, %v; want %+v, true", a, ok, want)
+	}
+}
