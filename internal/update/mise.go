@@ -193,7 +193,9 @@ func readMarker(path string, owner uint32) ([]byte, bool) {
 	if err != nil || !info.Mode().IsRegular() {
 		return nil, false
 	}
-	if st, ok := info.Sys().(*syscall.Stat_t); !ok || (st.Uid != owner && st.Uid != 0) {
+	if st, ok := info.Sys().(*syscall.Stat_t); !ok || (st.Uid != owner && st.Uid != 0) || info.Mode().Perm()&0o022 != 0 {
+		// A marker that a group or anybody else can write can be changed by somebody who could not write the
+		// binary.
 		return nil, false
 	}
 	data, err := io.ReadAll(io.LimitReader(f, markerMax))
@@ -343,7 +345,7 @@ func (e Env) views() []miseView {
 // with no release. It returns false where mise cannot be asked at all, and the caller guesses.
 func (e Env) askMise(ctx context.Context, mc miseCopy, path string) (miseAdvice, bool) {
 	mise, err := e.Run.LookPath("mise")
-	if err != nil || e.overridden(mc.name) {
+	if err != nil || e.overridden(mc.name) || !trustedProgram(mise) {
 		return miseAdvice{}, false
 	}
 	asked := false
@@ -401,6 +403,28 @@ func (e Env) askMise(ctx context.Context, mc miseCopy, path string) (miseAdvice,
 		return miseAdvice{}, false
 	}
 	return miseAdvice{command: "mise use -g " + mc.backend + "@latest"}, true
+}
+
+// trustedProgram says whether the program at path, through its links, is one that only this user or root can
+// change: the file and its folder are owned by one of them, and neither a group nor anybody else can write
+// them. orca-bots runs mise as the user, so a mise that somebody else put on the PATH is not run.
+func trustedProgram(path string) bool {
+	resolved, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return false
+	}
+	me := uint32(os.Getuid()) //nolint:gosec // G115: a user id fits.
+	for _, p := range []string{resolved, filepath.Dir(resolved)} {
+		info, err := os.Stat(p)
+		if err != nil {
+			return false
+		}
+		st, ok := info.Sys().(*syscall.Stat_t)
+		if !ok || (st.Uid != me && st.Uid != 0) || info.Mode().Perm()&0o022 != 0 {
+			return false
+		}
+	}
+	return true
 }
 
 // simpleName is a tool's name that mise reads from a variable of the session's: MISE_<NAME>_VERSION.
